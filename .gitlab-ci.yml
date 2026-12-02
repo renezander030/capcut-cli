@@ -1,0 +1,18 @@
+# Every merge request runs the tests
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - when: always
+
+test:
+  tags: [ci]
+  timeout: 10 minutes
+  variables:
+    GIT_DEPTH: "0"
+    HUSKY: "0"
+  script:
+    - node --version
+    - npm ci --no-audit --no-fund
+    - npm test

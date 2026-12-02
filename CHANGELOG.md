@@ -4,6 +4,11 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-02
+
+### Documentation
+- README: "Works alongside Concat" explains how Concat's Import from CapCut opens a draft that capcut-cli wrote, what carries over and that the original draft stays untouched.
+
 ## [0.38.0] - 2026-11-27
 
 ### Added
