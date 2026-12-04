@@ -96,7 +96,9 @@ function isWord(value: unknown): value is CaptionWord {
     word !== null &&
     typeof word.word === "string" &&
     Number.isFinite(word.startUs) &&
-    Number.isFinite(word.endUs)
+    Number.isFinite(word.endUs) &&
+    word.startUs >= 0 &&
+    word.endUs >= word.startUs
   );
 }
 
@@ -108,6 +110,8 @@ function isCue(value: unknown): value is CaptionCue {
     typeof cue.text === "string" &&
     Number.isFinite(cue.startUs) &&
     Number.isFinite(cue.endUs) &&
+    cue.startUs >= 0 &&
+    cue.endUs > cue.startUs &&
     (cue.words === undefined || (Array.isArray(cue.words) && cue.words.every(isWord)))
   );
 }

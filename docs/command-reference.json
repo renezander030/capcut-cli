@@ -1,6 +1,6 @@
 {
   "name": "capcut-cli",
-  "version": "0.38.1",
+  "version": "0.39.0",
   "schema_version": 2,
   "description": "Edit CapCut/JianYing draft_content.json directly. JSON in, JSON out.",
   "global_flags": [
@@ -196,6 +196,20 @@
           "required": false,
           "description": "Vertical safe-area fraction for captions (0 disables).",
           "default": 0.85
+        },
+        {
+          "name": "safe_platform",
+          "flags": [
+            "--safe-platform"
+          ],
+          "type": "string",
+          "required": false,
+          "description": "Check text and image positions for the selected 9:16 ad format. Inspect the exported video for clipping and motion.",
+          "values": [
+            "instagram-reels-ads",
+            "facebook-reels-ads",
+            "instagram-stories-ads"
+          ]
         },
         {
           "name": "no_check_paths",
@@ -1462,6 +1476,19 @@
       ],
       "options": [
         {
+          "name": "normalize_numbers",
+          "flags": [
+            "--normalize-numbers"
+          ],
+          "type": "string",
+          "required": false,
+          "description": "Opt-in English numbers or Mandarin cardinal numbers below 100 million, decimals and percentages; displayed text stays unchanged.",
+          "values": [
+            "en",
+            "zh"
+          ]
+        },
+        {
           "name": "text",
           "flags": [
             "--text"
@@ -1575,6 +1602,19 @@
         }
       ],
       "options": [
+        {
+          "name": "normalize_numbers",
+          "flags": [
+            "--normalize-numbers"
+          ],
+          "type": "string",
+          "required": false,
+          "description": "Opt-in English or Mandarin spoken numbers after pronunciation rules; subtitle text stays unchanged.",
+          "values": [
+            "en",
+            "zh"
+          ]
+        },
         {
           "name": "normalize_peak",
           "flags": [
@@ -4583,6 +4623,15 @@
         }
       ],
       "options": [
+        {
+          "name": "speaker_styles",
+          "flags": [
+            "--speaker-styles"
+          ],
+          "type": "path",
+          "required": false,
+          "description": "JSON map of speaker IDs to label/color for diarized --words input. Splits on speaker changes; unknown identities keep base styling. Incompatible with --script, --karaoke, --word-reveal and --translate."
+        },
         {
           "name": "script",
           "flags": [
