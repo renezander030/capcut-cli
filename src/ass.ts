@@ -94,6 +94,7 @@ function parseDialogueText(raw: string): { text: string; spans: AssSpanStyle[] }
   let text = "";
   const spans: AssSpanStyle[] = [];
   let state: InlineState = {};
+  let drawing = false;
   let spanStart = 0;
   const flush = (end: number) => {
     if (end <= spanStart || !INLINE_KEYS.some((k) => state[k] !== undefined)) return;
@@ -108,7 +109,7 @@ function parseDialogueText(raw: string): { text: string; spans: AssSpanStyle[] }
   let i = 0;
   while (i < raw.length) {
     const ch = raw[i];
-    if (ch === "\\" && i + 1 < raw.length) {
+    if (!drawing && ch === "\\" && i + 1 < raw.length) {
       const n = raw[i + 1];
       if (n === "N" || n === "n") {
         text += "\n";
@@ -126,11 +127,19 @@ function parseDialogueText(raw: string): { text: string; spans: AssSpanStyle[] }
       const close = raw.indexOf("}", i + 1);
       if (close < 0) {
         // Unmatched brace: literal, exactly as the old regex left it.
-        text += ch;
+        if (!drawing) text += ch;
         i++;
         continue;
       }
-      const next = applyOverrides(raw.slice(i + 1, close), state);
+      const block = raw.slice(i + 1, close);
+      // Drawing coordinates are not dialogue. Apply mode changes in tag
+      // order; positioning and baseline-offset tags do not change the mode.
+      for (const tag of block.split("\\")) {
+        const mode = /^p(\d+)\s*$/.exec(tag);
+        if (mode) drawing = Number(mode[1]) > 0;
+        else if (/^r/.test(tag)) drawing = false;
+      }
+      const next = applyOverrides(block, state);
       if (!sameState(next, state)) {
         flush(text.length);
         state = next;
@@ -139,7 +148,7 @@ function parseDialogueText(raw: string): { text: string; spans: AssSpanStyle[] }
       i = close + 1;
       continue;
     }
-    text += ch;
+    if (!drawing) text += ch;
     i++;
   }
   flush(text.length);

@@ -317,6 +317,13 @@ const optionsByCommand: Record<string, OptionSpec[]> = {
     option("safe_area", ["--safe-area"], "number", "Vertical safe-area fraction for captions (0 disables).", {
       default: 0.85,
     }),
+    option(
+      "safe_platform",
+      ["--safe-platform"],
+      "string",
+      "Check text and image positions for the selected 9:16 ad format. Inspect the exported video for clipping and motion.",
+      { values: ["instagram-reels-ads", "facebook-reels-ads", "instagram-stories-ads"] },
+    ),
     option("no_check_paths", ["--no-check-paths"], "boolean", "Skip local media path checks."),
     option("fix", ["--fix"], "boolean", "Mechanically repair fixable issues and write the draft."),
     option(
@@ -373,6 +380,13 @@ const optionsByCommand: Record<string, OptionSpec[]> = {
     FFPROBE,
   ],
   tts: [
+    option(
+      "normalize_numbers",
+      ["--normalize-numbers"],
+      "string",
+      "Opt-in English numbers or Mandarin cardinal numbers below 100 million, decimals and percentages; displayed text stays unchanged.",
+      { values: ["en", "zh"] },
+    ),
     option("text", ["--text"], "string", "Voiceover text to synthesize."),
     option("text_file", ["--text-file"], "path", "Read the voiceover text from this file."),
     option(
@@ -397,6 +411,13 @@ const optionsByCommand: Record<string, OptionSpec[]> = {
     FFPROBE,
   ],
   dub: [
+    option(
+      "normalize_numbers",
+      ["--normalize-numbers"],
+      "string",
+      "Opt-in English or Mandarin spoken numbers after pronunciation rules; subtitle text stays unchanged.",
+      { values: ["en", "zh"] },
+    ),
     option(
       "normalize_peak",
       ["--normalize-peak"],
@@ -656,6 +677,12 @@ const optionsByCommand: Record<string, OptionSpec[]> = {
   ],
   "text-ranges": [option("styles", ["--styles"], "json", "Inline JSON or @file style ranges.")],
   caption: [
+    option(
+      "speaker_styles",
+      ["--speaker-styles"],
+      "path",
+      "JSON map of speaker IDs to label/color for diarized --words input. Splits on speaker changes; unknown identities keep base styling. Incompatible with --script, --karaoke, --word-reveal and --translate.",
+    ),
     option(
       "script",
       ["--script"],
@@ -1281,6 +1308,7 @@ export const RELEASE_SCOPED_FLAGS: ReadonlySet<string> = new Set([
   "--keyword-size",
   "--kind",
   "--lexicon",
+  "--normalize-numbers",
   "--like",
   "--limit",
   "--mask-field",

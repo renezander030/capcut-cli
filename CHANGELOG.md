@@ -4,6 +4,27 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-04
+
+- Preserve and verify macOS extended attributes before atomic file replacement; metadata errors refuse the save and retain the original file.
+
+- Add opt-in Mandarin cardinal readings with `tts` and `dub --normalize-numbers zh`; each numeric match is converted in place while displayed text stays unchanged.
+
+- Refuse unmatched speaker-style IDs before changing captions, and state the anchor-only scope in every platform safe-zone audit result.
+
+- Import diarized WhisperX word timings with opt-in speaker labels and per-speaker colors via `caption --speaker-styles`.
+
+- Audit title and overlay anchors against sourced Meta ad-placement safe zones with `lint --safe-platform`.
+
+- Open modern draft_info.json projects during batch export.
+
+- Ignore invalid transcript-cache time ranges and transcribe again.
+
+- Add opt-in English spoken-number normalization to voiceovers and dubbing.
+
+- Keep ASS vector drawing commands out of imported caption text.
+- Report batch export launch failures in the overall result.
+
 ## [0.38.1] - 2026-12-02
 
 ### Documentation
