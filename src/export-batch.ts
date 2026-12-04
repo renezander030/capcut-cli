@@ -67,6 +67,7 @@ export function exportBatch(opts: ExportBatchOptions): ExportBatchResult {
       result.results.push({ draft, status: "error", message: msg });
     }
   }
+  result.ok = result.results.every((entry) => entry.status !== "error");
   return result;
 }
 
@@ -110,7 +111,13 @@ export function macosExportArgs(draftDir: string, app: "capcut" | "jianying"): s
       end tell
     end run
   `;
-  return ["-e", script, `${draftDir}/draft_content.json`];
+  return ["-e", script, `${draftDir}/${draftFileName(draftDir)}`];
+}
+
+function draftFileName(draftDir: string): string {
+  return !existsSync(join(draftDir, "draft_content.json")) && existsSync(join(draftDir, "draft_info.json"))
+    ? "draft_info.json"
+    : "draft_content.json";
 }
 
 function runMacOSExport(draftDir: string, app: "capcut" | "jianying"): { ok: boolean; message: string } {
@@ -136,7 +143,7 @@ function psQuote(s: string): string {
 // then sends CapCut's export shortcut (Ctrl+E) via SendKeys.
 export function windowsExportScript(draftDir: string, app: "capcut" | "jianying"): string {
   const exe = app === "capcut" ? "CapCut" : "JianyingPro";
-  const draftFile = `${draftDir}\\draft_content.json`;
+  const draftFile = `${draftDir}\\${draftFileName(draftDir)}`;
   return [
     "Add-Type -AssemblyName System.Windows.Forms;",
     `Start-Process -FilePath '${psQuote(draftFile)}';`,

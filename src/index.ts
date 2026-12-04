@@ -1148,6 +1148,7 @@ interface Flags {
   keywordColor?: string;
   keywordSize?: number;
   colorCycle?: string;
+  speakerStyles?: string;
   noProbe?: boolean;
   trimOverlap?: boolean;
   ffprobeCmd?: string;
@@ -1156,6 +1157,7 @@ interface Flags {
   textFile?: string;
   ttsCmd?: string;
   lexicon?: string;
+  normalizeNumbers?: string;
   // export-srt
   granularity?: "line" | "word";
   format?: "srt" | "vtt";
@@ -1216,6 +1218,7 @@ interface Flags {
   progress?: boolean;
   maxCps?: number;
   safeArea?: number;
+  safePlatform?: string;
   forceWrite?: boolean;
   activeTimeline?: boolean;
   bundle?: string;
@@ -1423,10 +1426,13 @@ const STRING_FLAGS = new Map<string, FlagKey<string>>([
   ["--highlight-words", "highlightWords"],
   ["--keyword-color", "keywordColor"],
   ["--color-cycle", "colorCycle"],
+  ["--speaker-styles", "speakerStyles"],
+  ["--safe-platform", "safePlatform"],
   ["--text", "text"],
   ["--text-file", "textFile"],
   ["--tts-cmd", "ttsCmd"],
   ["--lexicon", "lexicon"],
+  ["--normalize-numbers", "normalizeNumbers"],
   ["--ffprobe-cmd", "ffprobeCmd"],
   ["--video", "video"],
   ["--srt", "srt"],
@@ -2797,6 +2803,7 @@ async function cmdAddAudio(draft: Draft, filePath: string, positional: string[],
 }
 
 async function cmdTts(draft: Draft, filePath: string, positional: string[], flags: Flags): Promise<void> {
+  const { normalizeSpeech } = await import("./number-speech.js");
   const { collisionSafeOutPath, synthesizeSpeech } = await import("./tts.js");
   const { addAudio } = await import("./factory.js");
   const { probeMedia } = await import("./probe.js");
@@ -2851,7 +2858,7 @@ async function cmdTts(draft: Draft, filePath: string, positional: string[], flag
       die("refused [lexicon-invalid]: the lexicon rewrote the voiceover text to nothing; there is nothing to speak.");
     }
   }
-  const spokenText = lexicon?.spoken_text ?? text;
+  const spokenText = normalizeSpeech(lexicon?.spoken_text ?? text, flags.normalizeNumbers);
   const start = positional[2] ? parseTimeInput(positional[2]) : 0;
   const durationStr = positional[3];
   // Synthesize straight into the dir addAudio copies into (like the Wikimedia
@@ -2898,6 +2905,7 @@ async function cmdTts(draft: Draft, filePath: string, positional: string[], flag
 }
 
 async function cmdDub(draft: Draft, filePath: string, positional: string[], flags: Flags): Promise<void> {
+  const { normalizeSpeech } = await import("./number-speech.js");
   const { collisionSafeOutPath, synthesizeSpeech, ttsTextWouldBeOption } = await import("./tts.js");
   const { cueSpeechText, planDubClips } = await import("./dub.js");
   const { addAudio } = await import("./factory.js");
@@ -2947,6 +2955,7 @@ async function cmdDub(draft: Draft, filePath: string, positional: string[], flag
   for (const cue of cues) {
     let text = cueSpeechText(cue.text, false);
     if (lexiconMod && rules) text = lexiconMod.applyLexicon(text, rules as never).spoken_text.trim();
+    text = normalizeSpeech(text, flags.normalizeNumbers);
     if (!text) {
       skipped.push(cue.index);
       continue;
@@ -4187,6 +4196,7 @@ async function cmdLint(draft: Draft, filePath: string, flags: Flags): Promise<{ 
       flags.minGapMs !== undefined ? flags.minGapMs * 1000 : DEFAULT_LINT_OPTIONS.minGapBetweenCaptionsUs,
     maxCharsPerSecond: flags.maxCps ?? DEFAULT_LINT_OPTIONS.maxCharsPerSecond,
     safeAreaFraction: flags.safeArea ?? DEFAULT_LINT_OPTIONS.safeAreaFraction,
+    safePlatform: flags.safePlatform,
     // An explicit --max-chars / --max-cps applies to every script; otherwise
     // CJK captions follow their own defaults (CJK_SCRIPT_LIMITS).
     scriptLimits: scriptLimitsExcept(DEFAULT_LINT_OPTIONS.scriptLimits ?? null, {
@@ -4319,7 +4329,7 @@ async function cmdLint(draft: Draft, filePath: string, flags: Flags): Promise<{ 
 
 async function cmdCaption(draft: Draft, filePath: string, flags: Flags): Promise<void> {
   const { loadPresetFile } = await import("./preset.js");
-  const { captionDraft, transcriptionSourceConflict } = await import("./caption.js");
+  const { captionDraft, parseSpeakerStyles, transcriptionSourceConflict } = await import("./caption.js");
   if (flags.words === undefined && !flags.audio && !flags.fromSegment) {
     die("Missing --audio <path>, --from-segment <id> or --words <file.json>. One is required.");
   }
@@ -4355,6 +4365,8 @@ async function cmdCaption(draft: Draft, filePath: string, flags: Flags): Promise
       die(flags.words === "-" ? "No input on stdin for --words" : `--words file is empty: ${flags.words}`);
   }
   const captionOptions = {
+    speakerStyles:
+      flags.speakerStyles === undefined ? undefined : parseSpeakerStyles(readFileSync(flags.speakerStyles, "utf-8")),
     wordsJson,
     wordsSource: flags.words === "-" ? "stdin" : flags.words,
     audio: flags.audio,

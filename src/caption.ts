@@ -45,7 +45,36 @@ import {
 } from "./transcript-cache.js";
 import { resolveWhisperCommand, whisperDialect } from "./whisper.js";
 
+export interface SpeakerStyle {
+  label?: string;
+  color?: string;
+}
+
+/** Validate the CLI's own speaker-style map, before touching the draft. */
+export function parseSpeakerStyles(raw: string): Record<string, SpeakerStyle> {
+  const value: unknown = JSON.parse(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Speaker styles must be an object keyed by speaker ID.");
+  for (const [id, style] of Object.entries(value)) {
+    if (!id.trim() || !style || typeof style !== "object" || Array.isArray(style))
+      throw new Error("Invalid speaker style.");
+    const record = style as Record<string, unknown>;
+    if (Object.keys(record).some((key) => key !== "label" && key !== "color"))
+      throw new Error("Speaker styles accept only label and color.");
+    if (
+      record.label !== undefined &&
+      (typeof record.label !== "string" || !record.label.trim() || /[\r\n]/.test(record.label))
+    )
+      throw new Error("Speaker label must be a non-empty single line.");
+    if (record.color !== undefined && (typeof record.color !== "string" || !/^#[0-9a-f]{6}$/i.test(record.color)))
+      throw new Error("Speaker color must be #RRGGBB.");
+  }
+  return value as Record<string, SpeakerStyle>;
+}
+
 export interface CaptionOptions {
+  /** Opt-in labels and colors from diarized external word timings. No speaker inference. */
+  speakerStyles?: Record<string, SpeakerStyle>;
   /**
    * --words: the raw JSON of word timings from an external aligner. When set,
    * Whisper does not run; see parseWordTimings for the accepted shapes.
@@ -90,12 +119,14 @@ export interface CaptionOptions {
 }
 
 export interface CaptionWord {
+  speaker?: string;
   word: string;
   startUs: number;
   endUs: number;
 }
 
 export interface CaptionCue {
+  speaker?: string;
   startUs: number;
   endUs: number;
   text: string;
@@ -209,6 +240,12 @@ export function transcriptionSourceConflict(o: TranscriptionSourceOptions): stri
 
 /** The option checks every caption run makes before it reads or sends any audio; a --cloud dry run makes them too. */
 export function checkCaptionOptions(opts: CaptionOptions): void {
+  if (opts.speakerStyles !== undefined) {
+    parseSpeakerStyles(JSON.stringify(opts.speakerStyles));
+    if (opts.wordsJson === undefined) throw new Error("--speaker-styles requires --words with diarized word timings.");
+    if (opts.scriptText !== undefined || opts.karaoke || opts.wordReveal || opts.translate !== undefined)
+      throw new Error("--speaker-styles cannot be combined with --script, --karaoke, --word-reveal or --translate.");
+  }
   if (opts.styleRef && opts.preset) {
     throw new Error("--style-ref and --preset are mutually exclusive. Pass one style source.");
   }
@@ -285,7 +322,24 @@ export async function captionDraft(draft: Draft, opts: CaptionOptions): Promise<
     transcription = heard.result.transcription;
     transcriptCache = heard.result.state;
   }
-  const recognizedWords = transcription.words.length > 0 ? transcription.words : wordsFromCues(transcription.cues);
+  const timedWords = transcription.words.length > 0 ? transcription.words : wordsFromCues(transcription.cues);
+  // Speaker metadata changes grouping only on the explicit diarized-caption path.
+  const recognizedWords: CaptionWord[] =
+    opts.speakerStyles === undefined ? timedWords.map(({ speaker: _speaker, ...word }) => word) : timedWords;
+  if (opts.speakerStyles !== undefined && !recognizedWords.some((word) => word.speaker)) {
+    throw new Error("--speaker-styles needs at least one timed word with a speaker ID; no identity was inferred.");
+  }
+  if (opts.speakerStyles !== undefined) {
+    const timedSpeakers = new Set(
+      recognizedWords.flatMap((word) => (word.speaker === undefined ? [] : [word.speaker])),
+    );
+    const unmatched = Object.keys(opts.speakerStyles).filter((id) => !timedSpeakers.has(id));
+    if (unmatched.length > 0) {
+      throw new Error(
+        `--speaker-styles contains IDs absent from timed words: ${unmatched.map((id) => JSON.stringify(id)).join(", ")}.`,
+      );
+    }
+  }
   // The transcript's script decides how words join into a cue (no space inside
   // Chinese or Japanese) and how many of them make one when the caller set no
   // --max-words / --max-chars; the script file's wording when one was given,
@@ -437,9 +491,18 @@ export async function captionDraft(draft: Draft, opts: CaptionOptions): Promise<
   let created = 0;
   let keywordMatches = 0;
   for (let cueIndex = 0; cueIndex < cues.length; cueIndex++) {
-    const cue = cues[cueIndex];
+    const sourceCue = cues[cueIndex];
+    const speakerStyle =
+      sourceCue.speaker && opts.speakerStyles && Object.hasOwn(opts.speakerStyles, sourceCue.speaker)
+        ? opts.speakerStyles[sourceCue.speaker]
+        : undefined;
+    const cue =
+      opts.speakerStyles !== undefined && sourceCue.speaker
+        ? { ...sourceCue, text: `${speakerStyle?.label ?? sourceCue.speaker}: ${sourceCue.text}` }
+        : sourceCue;
     // --color-cycle rotates the BASE colour per cue; keyword emphasis sits on top.
-    const cycleColor = colorCycle.length > 0 ? colorCycle[cueIndex % colorCycle.length] : undefined;
+    const cycleColor =
+      speakerStyle?.color ?? (colorCycle.length > 0 ? colorCycle[cueIndex % colorCycle.length] : undefined);
     const cueStyle = cycleColor === undefined ? baseStyle : { ...baseStyle, font_color: cycleColor };
     const emphasis = (text: string, presetRanges?: TextRangeInput[]) =>
       buildEmphasisRanges(text, {
@@ -867,7 +930,15 @@ export function parseWordTimings(raw: string): ParsedWordTimings {
       );
     }
     previous = { startUs, path };
-    words.push({ word: text, startUs, endUs });
+    if (entry.speaker !== undefined && (typeof entry.speaker !== "string" || !entry.speaker.trim())) {
+      throw new Error(`refused [words-invalid]: entry ${path} has an invalid speaker ID.`);
+    }
+    words.push({
+      word: text,
+      startUs,
+      endUs,
+      ...(entry.speaker !== undefined ? { speaker: entry.speaker as string } : {}),
+    });
   }
   return { format, words, skipped };
 }
@@ -1108,6 +1179,7 @@ export function groupWords(
       endUs: group[group.length - 1].endUs,
       text: group.map((word) => word.word).join(separator),
       words: group,
+      ...(group[0].speaker !== undefined ? { speaker: group[0].speaker } : {}),
     });
     group = [];
   };
@@ -1118,7 +1190,8 @@ export function groupWords(
       group.length > 0 &&
       (candidate.length > maxWords ||
         candidate.map((item) => item.word).join(separator).length > maxChars ||
-        gap > maxGapUs)
+        gap > maxGapUs ||
+        word.speaker !== group[0].speaker)
     ) {
       flush();
     }
@@ -1182,7 +1255,7 @@ function splitSpacelessTimings(words: CaptionWord[], maxChars: number, locale: s
       const startUs = word.startUs + index + Math.round((proportional * weight) / total);
       weight += weights[index];
       const endUs = word.startUs + index + 1 + Math.round((proportional * weight) / total);
-      output.push({ word: part, startUs, endUs });
+      output.push({ ...word, word: part, startUs, endUs });
     });
   }
   return { words: output, splitTokens, generatedChunks, unresolvedTokens };

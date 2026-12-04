@@ -7,6 +7,7 @@ import { type Category, listEnum, type Namespace } from "./enums.js";
 import { copyAssetDeduped, effectCatalogue, filterCatalogue, storeOutgrowsTemplate } from "./factory.js";
 import { jianyingMaskField, MASK_FIELD_NAMES, populatedMaskFields } from "./mask-fields.js";
 import { isLocalPath, linkLocalMaterialIds, readSidecar, unlinkedMaterials } from "./materials-register.js";
+import { platformSafeZone } from "./platform-safe-zone.js";
 import { ffprobeAvailable, isVfr, probeMedia } from "./probe.js";
 import {
   type CaptionScript,
@@ -134,6 +135,8 @@ export interface LintOptions {
    * measured from the centre outward in CapCut's normalized transform space.
    * A caption past it sits where TikTok/Reels/Shorts draw their own UI. */
   safeAreaFraction?: number;
+  /** Placement-specific anchor audit; does not measure rendered text or image bounds. */
+  safePlatform?: string;
   /** ffprobe local media that exists (VFR/unreadable checks). Best-effort:
    * silently skipped when ffprobe is unavailable. Default true. */
   probeMedia?: boolean;
@@ -201,6 +204,37 @@ export function lintDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS
     if (materialIds === null) materialIds = materialIdSet(draft);
     return materialIds.has(id);
   };
+
+  if (opts.safePlatform !== undefined) {
+    const zone = platformSafeZone(opts.safePlatform);
+    const canvas = draft.canvas_config;
+    if (!canvas || canvas.width * 16 !== canvas.height * 9) {
+      throw new Error("--safe-platform requires a 9:16 canvas.");
+    }
+    issues.push({
+      severity: "info",
+      code: "platform-safe-zone-scope",
+      fixable: false,
+      message: `${opts.safePlatform}: checks anchors only; inspect the exported video for full text/image bounds and motion.`,
+    });
+    for (const track of draft.tracks) {
+      if (track.type !== "text" && track.type !== "sticker" && track.type !== "video") continue;
+      // A main video is the background, not an overlay.
+      if (track.type === "video" && track === draft.tracks.find((t) => t.type === "video")) continue;
+      for (const segment of track.segments) {
+        const x = segment.clip?.transform?.x ?? 0;
+        const y = segment.clip?.transform?.y ?? 0;
+        if (x >= zone.left && x <= zone.right && y >= zone.bottom && y <= zone.top) continue;
+        issues.push({
+          severity: "warning",
+          code: "anchor-outside-platform-safe-zone",
+          fixable: false,
+          message: `Segment ${shortId(segment.id)} anchor (${x},${y}) is outside ${opts.safePlatform}'s recommended safe zone; rendered bounds and animation need a visual check.`,
+          location: { track: track.name, segment_id: segment.id },
+        });
+      }
+    }
+  }
 
   if (opts.frameGrid) {
     const fps = draftFps(draft);

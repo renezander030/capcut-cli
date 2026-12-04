@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
+import { preserveMacAttributes } from "./file-metadata.js";
 
 function writeAndSync(path: string, content: string): void {
   // "wx" is O_CREAT|O_EXCL: it creates the file or fails, and never follows an
@@ -32,6 +33,12 @@ export function writeTemp(target: string, content: string): string {
     const temp = `${target}.capcut-cli-${process.pid}-${Date.now()}-${randomBytes(8).toString("hex")}.tmp`;
     try {
       writeAndSync(temp, content);
+      try {
+        preserveMacAttributes(target, temp);
+      } catch (error) {
+        rmSync(temp, { force: true });
+        throw error;
+      }
       return temp;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
