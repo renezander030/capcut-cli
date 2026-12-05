@@ -4,6 +4,8 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.39.1] - 2026-12-05
+
 - Fix saves refused with `refused [file-metadata]` on macOS 26 when CapCut tags its drafts with `com.apple.provenance`: kernel-managed attributes (`com.apple.provenance`, `com.apple.macl`, `com.apple.rootless`) are left to macOS, every other attribute is still copied and verified (#194).
 
 ## [0.39.0] - 2026-12-04
