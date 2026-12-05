@@ -13,9 +13,16 @@ const xattr: AttributeCommand = (args) =>
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+/** Attributes the macOS kernel owns. A user process cannot copy them: a write
+ * exits 0 but the kernel stores its own value (com.apple.provenance tags the
+ * writing process, #194), or the write is denied (macl, rootless). The kernel
+ * sets them on the replacement itself, so they are left to it. */
+const KERNEL_MANAGED = new Set(["com.apple.provenance", "com.apple.macl", "com.apple.rootless"]);
+
 /** Copy and verify macOS file attributes before replacing an existing file.
- * Any read, write or verification failure refuses the replacement. Other
- * platforms and new files do not invoke a platform-specific command. */
+ * Any read, write or verification failure refuses the replacement. Kernel-
+ * managed attributes are skipped. Other platforms and new files do not invoke
+ * a platform-specific command. */
 export function preserveMacAttributes(
   source: string,
   replacement: string,
@@ -35,6 +42,7 @@ export function preserveMacAttributes(
     const names = listed === "" ? [] : listed.replace(/\n$/, "").split("\n");
     for (const name of names) {
       if (!name || name.includes("\r") || name.includes("\0")) throw new Error("Invalid attribute name");
+      if (KERNEL_MANAGED.has(name)) continue;
       const value = hex(command(["-px", name, from]));
       command(["-wx", name, value, to]);
       if (hex(command(["-px", name, to])) !== value) throw new Error("Attribute verification failed");
