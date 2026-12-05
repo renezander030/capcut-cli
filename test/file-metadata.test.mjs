@@ -48,6 +48,19 @@ describe("atomic file metadata", () => {
     assert.equal(readFileSync(source, "utf8"), "before");
     assert.equal(readFileSync(replacement, "utf8"), "after");
   });
+  it("leaves kernel-managed attributes such as com.apple.provenance to macOS (#194)", (t) => {
+    const { source, replacement } = files(t);
+    const names = ["com.apple.provenance", "com.apple.macl", "com.apple.rootless", "user.caption"];
+    const touched = [];
+    preserveMacAttributes(source, replacement, "darwin", (args) => {
+      if (args.length === 1) return `${names.join("\n")}\n`;
+      touched.push(args[1]);
+      if (args[0] === "-wx") return "";
+      // The kernel rewrites provenance on the replacement, so a copy would never verify.
+      return args[1] === "user.caption" ? "ff" : args[2] === resolve(source) ? "0102" : "0103";
+    });
+    assert.deepEqual([...new Set(touched)], ["user.caption"]);
+  });
   for (const platform of ["linux", "win32"]) {
     it(`does not invoke a macOS command on ${platform}`, (t) => {
       const { source, replacement } = files(t);
