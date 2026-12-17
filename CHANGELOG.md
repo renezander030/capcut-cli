@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `texts -H` and `segments -H` now round timestamps across minute and hour boundaries, so `59.999` seconds displays as `1:00` and `3599.999` as `1:00:00` (#199).
+
 ## [0.39.1] - 2026-12-05
 
 - Fix saves refused with `refused [file-metadata]` on macOS 26 when CapCut tags its drafts with `com.apple.provenance`: kernel-managed attributes (`com.apple.provenance`, `com.apple.macl`, `com.apple.rootless`) are left to macOS, every other attribute is still copied and verified (#194).
