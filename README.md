@@ -179,6 +179,8 @@ Project descriptions are approved by their maintainers. Inclusion does not imply
 
 JSON by default (pipe to `jq`); add `-H` for a human-readable table. Pass `--jianying` to use the JianYing enum namespace. Run `capcut <command> --help` for full flags.
 
+`texts -H` and `segments -H` round start and end times to the nearest hundredth of a second (so `59.999` seconds displays as `1:00`). JSON keeps the original microseconds.
+
 | Group | Commands |
 |-------|----------|
 | **Inspect** | `info` · `tracks` · `materials` · `version` · `lint` |

@@ -7,6 +7,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 ### Fixed
 
 - `prune` and `remove` now preserve text used by surviving CapCut 8.9+ caption templates.
+- `texts -H` and `segments -H` now round timestamps across minute and hour boundaries, so `59.999` seconds displays as `1:00` and `3599.999` as `1:00:00` (#199).
 
 ## [0.39.1] - 2026-12-05
 
