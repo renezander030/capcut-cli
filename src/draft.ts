@@ -780,6 +780,29 @@ export function findMaterial<T extends { id: string }>(arr: T[], id: string): T 
   return found;
 }
 
+export function resolveSegmentTextMaterial(
+  draft: Draft,
+  seg: Segment,
+): { material: MaterialText; viaTemplate: boolean } | null {
+  const { texts, text_templates: templates } = draft.materials;
+  if (!Array.isArray(texts)) return null;
+  const direct = findMaterial(texts, seg.material_id);
+  if (direct) return { material: direct, viaTemplate: false };
+
+  // CapCut 8.9+ caption templates point to the editable text via text_info_resources.
+  if (!Array.isArray(templates)) return null;
+  const template = findMaterial(templates as Array<{ id: string; text_info_resources?: unknown }>, seg.material_id);
+  const resources = template?.text_info_resources;
+  if (!Array.isArray(resources)) return null;
+  for (const resource of resources) {
+    const textMaterialId = resource?.text_material_id;
+    if (typeof textMaterialId !== "string") continue;
+    const nested = findMaterial(texts, textMaterialId);
+    if (nested) return { material: nested, viaTemplate: true };
+  }
+  return null;
+}
+
 export function getTracksByType(draft: Draft, type: string): Track[] {
   return draft.tracks.filter((t) => t.type === type);
 }

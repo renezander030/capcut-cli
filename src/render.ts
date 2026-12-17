@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import type { Draft, Segment } from "./draft.js";
-import { extractText } from "./draft.js";
+import { extractText, resolveSegmentTextMaterial } from "./draft.js";
 import { MASK_FIELDS } from "./mask-fields.js";
 import { ffprobeAvailable, type MediaProbe, probeMedia, sourceColorMetadata, unsupportedSourceColor } from "./probe.js";
 import { renderSrt } from "./srt.js";
@@ -445,7 +445,7 @@ function textSegments(draft: Draft): TextOverlay[] {
   for (const t of draft.tracks) {
     if (t.type !== "text") continue;
     for (const s of t.segments) {
-      const mat = draft.materials.texts?.find((m) => m.id === s.material_id);
+      const mat = resolveSegmentTextMaterial(draft, s)?.material;
       const raw = typeof mat?.content === "string" ? extractText(mat.content) : "";
       if (raw) {
         const material = mat as unknown as Record<string, unknown>;
