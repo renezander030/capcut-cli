@@ -1,0 +1,93 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@700;800;900&display=block&subset=vietnamese" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1440px;overflow:hidden;background:transparent}
+body{position:relative;font-family:'Be Vietnam Pro',sans-serif}
+body.preview{background:url(speaker.jpg) 0 0/1080px 720px no-repeat #000}
+#bottom{position:absolute;left:0;top:720px;width:1080px;height:720px;overflow:hidden;background:#000}
+#photo{position:absolute;left:-260px;top:-124px;width:1340px;animation:kb 52s linear both}
+@keyframes kb{from{transform:scale(1.0)}to{transform:scale(1.08)}}
+#glitch{position:absolute;left:-260px;top:-124px;width:1340px;mix-blend-mode:screen;opacity:.9;filter:hue-rotate(-40deg) saturate(3);animation:slice 4.2s steps(1) infinite}
+@keyframes slice{0%,100%{clip-path:inset(0 0 100% 0)}6%{clip-path:inset(25% 0 60% 0);transform:translateX(-34px)}8%{clip-path:inset(55% 0 28% 0);transform:translateX(26px)}10%{clip-path:inset(0 0 100% 0)}}
+#shade{position:absolute;inset:0;background:
+  linear-gradient(180deg,rgba(0,0,0,.85) 0%,rgba(0,0,0,.25) 22%,transparent 40%,transparent 62%,rgba(0,0,0,.8) 100%),
+  linear-gradient(90deg,transparent 45%,rgba(20,0,0,.7) 75%,rgba(20,0,0,.85) 100%)}
+.stage{position:absolute;inset:0;animation:shake .35s linear 1.05s both}
+@keyframes shake{0%,100%{transform:none}20%{transform:translate(-14px,8px)}40%{transform:translate(12px,-10px)}60%{transform:translate(-8px,-6px)}80%{transform:translate(6px,6px)}}
+
+.pill{position:absolute;top:72px;left:50%;transform:translateX(-50%);background:#e0101a;color:#fff;white-space:nowrap;z-index:20;
+  font:800 34px 'Be Vietnam Pro';padding:6px 32px 6px 16px;border-radius:60px;display:flex;align-items:center;gap:14px;
+  box-shadow:0 4px 14px rgba(0,0,0,.6);border:4px solid #fff;animation:drop .5s cubic-bezier(.2,1.6,.4,1) .2s both}
+.yt{width:50px;height:34px;background:#fff;border-radius:10px;position:relative}
+.yt:after{content:"";position:absolute;left:19px;top:8px;border-left:16px solid #e0101a;border-top:9px solid transparent;border-bottom:9px solid transparent}
+@keyframes drop{from{transform:translate(-50%,-160px)}to{transform:translate(-50%,0)}}
+
+.title{position:absolute;left:0;width:1080px;top:548px;text-align:center;z-index:15}
+.tag{display:inline-block;font:900 34px 'Be Vietnam Pro';padding:4px 22px;margin-bottom:6px;background:#000;color:#ff1a2a;border:3px solid #ff1a2a;
+  animation:pop .4s .6s both,flick 1.6s steps(1) 1s infinite}
+.t1{font:400 104px/1.02 'Anton';letter-spacing:1px;white-space:nowrap;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;
+  text-shadow:-6px 0 #ff0033,6px 0 #00e5ff,0 8px 0 #000;animation:slam .55s cubic-bezier(.2,.8,.3,1) .8s both,rgb 2.6s steps(1) 1.5s infinite}
+.t2{display:inline-block;font:400 74px/1.05 'Anton';white-space:nowrap;background:#ff1a2a;color:#fff;padding:0 26px;-webkit-text-stroke:3px #000;paint-order:stroke fill;
+  transform:rotate(-3deg);box-shadow:8px 8px 0 #000;animation:glIn .5s steps(5) 1.25s both}
+@keyframes slam{0%{transform:scale(3.2);opacity:0;filter:blur(8px)}60%{transform:scale(.92);opacity:1;filter:none}80%{transform:scale(1.05)}100%{transform:scale(1)}}
+@keyframes rgb{0%,100%{text-shadow:-6px 0 #ff0033,6px 0 #00e5ff,0 8px 0 #000;transform:none}6%{text-shadow:-16px 3px #ff0033,14px -3px #00e5ff,0 8px 0 #000;transform:translateX(6px) skewX(-8deg)}8%{text-shadow:-6px 0 #ff0033,6px 0 #00e5ff,0 8px 0 #000;transform:none}}
+@keyframes glIn{0%{clip-path:inset(0 100% 0 0);transform:rotate(-3deg) skewX(30deg)}40%{clip-path:inset(0 30% 60% 0)}70%{clip-path:inset(40% 0 0 10%);transform:rotate(-3deg) translateX(-20px)}100%{clip-path:inset(0 0 0 0);transform:rotate(-3deg)}}
+@keyframes pop{0%{transform:scale(0) rotate(-20deg);opacity:0}70%{transform:scale(1.15) rotate(4deg);opacity:1}100%{transform:scale(1)}}
+@keyframes flick{0%,100%{opacity:1}4%{opacity:.25}8%{opacity:1}}
+
+#cards{position:absolute;left:575px;top:900px;width:395px;display:flex;flex-direction:column;gap:12px;z-index:10}
+.card{height:58px;display:flex;align-items:center;gap:12px;padding:0 14px 0 12px;background:rgba(0,0,0,.82);border-left:8px solid #ff1a2a;
+  color:#fff;font:900 27px/1 'Be Vietnam Pro';text-transform:uppercase;white-space:nowrap;animation:cardIn .45s steps(4) both}
+.card .ico{font-size:42px;line-height:1;font-family:'Noto Color Emoji';animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-5px) rotate(5deg)}}
+@keyframes cardIn{0%{opacity:0;transform:translateX(120px) skewX(-25deg)}50%{opacity:1;transform:translateX(-20px) skewX(10deg)}100%{opacity:1;transform:none}}
+.card.on{background:#ff1a2a;border-left-color:#ffe600;box-shadow:0 0 28px rgba(255,26,42,.85);transform-origin:left}
+.card.on .lbl{color:#fff;-webkit-text-stroke:2px #000;paint-order:stroke fill}
+.card.off{opacity:.55}
+
+.sub{position:absolute;left:110px;width:860px;top:1212px;text-align:center;z-index:12;color:#fff;
+  font:900 36px/1.2 'Be Vietnam Pro';-webkit-text-stroke:7px #000;paint-order:stroke fill}
+.bar{position:absolute;left:0;width:1080px;top:1306px;height:66px;z-index:12;display:flex;align-items:center;justify-content:center;
+  font:400 40px 'Anton';white-space:nowrap;background:#ff1a2a;color:#fff;-webkit-text-stroke:2px #000;paint-order:stroke fill;
+  animation:barIn .5s cubic-bezier(.2,1.3,.4,1) 2.3s both}
+@keyframes barIn{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+</style></head>
+<body>
+<div class="stage"><div id="bottom"><img id="photo" src="bg.jpg"><img id="glitch" src="bg.jpg"><div id="shade"></div></div></div>
+<div class="pill"><span class="yt"></span><span id="pillTxt"></span></div>
+<div class="title">
+  <div class="tag" id="tag"></div><br>
+  <div class="t1" id="t1"></div>
+  <div class="t2" id="t2"></div>
+</div>
+<div id="cards"></div>
+<div class="sub" id="sub"></div>
+<div class="bar" id="bar"></div>
+<script src="config.js"></script>
+<script>
+// Nội dung lấy từ config.js (window.CFG). Xem config.example.js.
+const C=window.CFG,CARDS=C.cards,SEGS=C.segments;
+document.getElementById('pillTxt').textContent=C.pill;
+document.getElementById('tag').textContent='⚠ '+C.tag;
+document.getElementById('t1').textContent=C.title1;
+document.getElementById('t2').textContent=C.title2;
+document.getElementById('bar').textContent=C.bar;
+if(C.bg)['photo','glitch'].forEach(id=>{const im=document.getElementById(id);im.style.left=C.bg.left+'px';im.style.top=C.bg.top+'px';im.style.width=C.bg.width+'px'});
+if(C.duration)document.getElementById('photo').style.animationDuration=C.duration+'s';
+const box=document.getElementById('cards');
+const els=CARDS.map(([a,i,l])=>{const d=document.createElement('div');d.className='card';d.style.animationDelay=a+'s';
+  d.innerHTML=`<span class="ico">${i}</span><span class="lbl">${l}</span>`;box.appendChild(d);return d});
+const sub=document.getElementById('sub');
+window.setT=t=>{
+  const s=SEGS.find(x=>t>=x[0]&&t<x[1]);
+  sub.textContent=s?s[3]:'';
+  if(s){const e=t-s[0];const k=e<.18?.8+e/.18*.25:(e<.3?1.05-(e-.18)/.12*.05:1);sub.style.transform=`scale(${k})`}
+  const on=s?s[2]:0;
+  els.forEach((d,i)=>{d.classList.toggle('on',on===i+1);d.classList.toggle('off',on!==0&&on!==i+1&&t>=CARDS[i][0]+.5)});
+  document.getAnimations().forEach(a=>{a.pause();a.currentTime=t*1000});
+};
+if(location.search.includes('preview')){document.body.classList.add('preview');setT(+(new URLSearchParams(location.search).get('t')||0))}
+</script>
+</body></html>
