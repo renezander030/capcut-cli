@@ -2269,12 +2269,8 @@ export function cutProject(draft: Draft, opts: CutOptions): { kept: number; remo
 // --- Remove (single segment) ---
 
 /**
- * Orphan-material GC shared by `prune` and `remove`: drop every material entry
- * that no surviving segment references via material_id or extra_material_refs
- * (the latter is what keeps masks/effects/animations/fades from being wrongly
- * deleted). Entries without a string id are kept (can't prove they're
- * orphaned). Behavior-identical extraction of the original cmdPrune loop; the
- * caller decides whether a nonzero `removed` warrants a save.
+ * `prune` and `remove` keep surviving segments' primary materials, companions,
+ * and text referenced through live caption templates.
  */
 export function pruneOrphanMaterials(draft: Draft): {
   removed: number;
@@ -2287,15 +2283,31 @@ export function pruneOrphanMaterials(draft: Draft): {
       for (const ref of seg.extra_material_refs ?? []) referenced.add(ref);
     }
   }
+
+  // CapCut 8.9+ templates can reference several texts. These IDs only refer to materials.texts.
+  const nestedTextIds = new Set<string>();
+  const templates = draft.materials.text_templates;
+  if (Array.isArray(templates)) {
+    for (const template of templates) {
+      if (typeof template?.id !== "string" || !referenced.has(template.id)) continue;
+      const resources = template.text_info_resources;
+      if (!Array.isArray(resources)) continue;
+      for (const resource of resources) {
+        const id = resource?.text_material_id;
+        if (typeof id === "string" && id) nestedTextIds.add(id);
+      }
+    }
+  }
+
   const byType: Record<string, { removed: number; kept: number }> = {};
   let removedTotal = 0;
   for (const [type, arr] of Object.entries(draft.materials)) {
     if (!Array.isArray(arr)) continue;
     const before = arr.length;
     const kept = arr.filter((m) => {
-      const id = (m as { id?: unknown }).id;
+      const id = m?.id;
       // Keep anything without a string id (can't prove it's orphaned) or that is referenced.
-      return typeof id !== "string" || referenced.has(id);
+      return typeof id !== "string" || referenced.has(id) || (type === "texts" && nestedTextIds.has(id));
     });
     const removed = before - kept.length;
     if (removed > 0) (draft.materials as Record<string, unknown[]>)[type] = kept;
