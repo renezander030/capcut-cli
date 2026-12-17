@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { after, describe, it } from "node:test";
 import { loadDraft } from "./helpers/load-fixture.mjs";
 import { spawnCli } from "./helpers/spawn-cli.mjs";
@@ -220,12 +220,154 @@ describe("capcut duplicate --track (existing track placement)", () => {
   });
 });
 
+describe("capcut duplicate (CapCut 8.9 caption templates)", () => {
+  function captionDraft(t) {
+    const fix = tmpDraft();
+    t.after(fix.cleanup);
+    const draft = loadDraft(fix.path);
+    const [source, other] = draft.tracks.find((track) => track.type === "text").segments;
+    const template = {
+      id: "caption-template-1",
+      type: "text_template_subtitle",
+      text_info_resources: [{ text_material_id: source.material_id, layout: { line: 1 } }],
+    };
+    draft.materials.text_templates = [template];
+    source.material_id = template.id;
+    return { path: fix.path, draft, source, other, template };
+  }
+
+  function run(command, path, ...args) {
+    const result = spawnCli([command, path, ...args]);
+    assert.equal(result.status, 0, result.stderr);
+    return result.json;
+  }
+
+  it("isolates edits in both directions, including a copy of a copy", (t) => {
+    const { path, draft, source } = captionDraft(t);
+    writeFileSync(path, JSON.stringify(draft));
+    run("set-text", path, source.id, "Keep");
+    const copy = run("duplicate", path, source.id);
+    const again = run("duplicate", path, copy.new_segment_id);
+    const ids = [source.id, copy.new_segment_id, again.new_segment_id];
+    const captions = () => {
+      const rows = run("texts", path);
+      return ids.map((id) => rows.find((row) => row.id === id).text);
+    };
+    assert.deepEqual(captions(), ["Keep", "Keep", "Keep"]);
+    run("set-text", path, copy.new_segment_id, "Edited");
+    assert.deepEqual(captions(), ["Keep", "Edited", "Keep"]);
+    run("set-text", path, source.id, "Original");
+    assert.deepEqual(captions(), ["Original", "Edited", "Keep"]);
+    run("set-text", path, again.new_segment_id, "Third");
+    assert.deepEqual(captions(), ["Original", "Edited", "Third"]);
+  });
+
+  it("clones each distinct text once, preserving styles, resource metadata and shared source text", (t) => {
+    const { path, draft, source, other, template } = captionDraft(t);
+    const [first, second] = draft.materials.texts;
+    first.base_content = first.content;
+    first.recognize_text = "Hello everyone";
+    first.custom = { nested: [1, 2] };
+    template.text_info_resources.push({ text_material_id: other.material_id }, { text_material_id: first.id });
+    writeFileSync(path, JSON.stringify(draft));
+
+    const copy = run("duplicate", path, source.id);
+    const after = loadDraft(path);
+    const ids = collectIds(after);
+    assert.equal(new Set(ids).size, ids.length);
+    const { texts, text_templates: templates } = after.materials;
+    assert.equal(templates.length, 2);
+    assert.deepEqual(templates[0], template);
+    assert.equal(templates[1].id, copy.material_id);
+    assert.equal(texts.length, draft.materials.texts.length + 2);
+    assert.deepEqual(texts.slice(0, draft.materials.texts.length), draft.materials.texts);
+    const [a, b, repeated] = templates[1].text_info_resources;
+    assert.deepEqual(a.layout, { line: 1 });
+    assert.equal(repeated.text_material_id, a.text_material_id);
+    assert.deepEqual(copy.cloned_materials, [
+      { type: "text_templates", id: copy.material_id, source_id: template.id },
+      { type: "texts", id: a.text_material_id, source_id: first.id },
+      { type: "texts", id: b.text_material_id, source_id: second.id },
+    ]);
+    for (const [resource, original] of [
+      [a, first],
+      [b, second],
+    ]) {
+      const id = resource.text_material_id;
+      assert.notEqual(id, original.id);
+      assert.deepEqual(
+        texts.find((text) => text.id === id),
+        { ...original, id },
+      );
+    }
+  });
+
+  it("skips malformed resources and drops dangling text links without matching prefixes or other categories", (t) => {
+    const { path, draft, source, template } = captionDraft(t);
+    template.text_info_resources.unshift(
+      null,
+      {},
+      { text_material_id: 42 },
+      { text_material_id: "missing", x: 1 },
+      { text_material_id: "mat-video-01" },
+      { text_material_id: "mat-text-" },
+    );
+    writeFileSync(path, JSON.stringify(draft));
+    const copy = run("duplicate", path, source.id);
+    const { materials } = loadDraft(path);
+    assert.deepEqual(materials.text_templates[0], template);
+    const resources = materials.text_templates[1].text_info_resources;
+    assert.deepEqual(resources.slice(0, -1), [null, {}, { text_material_id: 42 }, { x: 1 }, {}, {}]);
+    assert.equal(copy.cloned_materials.length, 2);
+    assert.equal(resources.at(-1).text_material_id, copy.cloned_materials[1].id);
+    assert.deepEqual(materials.videos, draft.materials.videos);
+  });
+
+  it("leaves templates without a resource list intact", (t) => {
+    const { path, draft, source, template } = captionDraft(t);
+    delete template.text_info_resources;
+    writeFileSync(path, JSON.stringify(draft));
+    const copy = run("duplicate", path, source.id);
+    assert.equal(copy.cloned_materials.length, 1);
+    assert.deepEqual(loadDraft(path).materials.text_templates[1], { ...template, id: copy.material_id });
+  });
+
+  it("removing a copy sweeps exactly its reported clones when the source text is also used directly", (t) => {
+    const { path, draft, source, other, template } = captionDraft(t);
+    template.text_info_resources[0].text_material_id = other.material_id;
+    draft.materials.texts.shift(); // The first caption now shares the second caption's text.
+    writeFileSync(path, JSON.stringify(draft));
+    const copy = run("duplicate", path, source.id);
+    run("set-text", path, copy.new_segment_id, "Edited");
+    const removed = run("remove", path, copy.new_segment_id);
+    assert.equal(removed.materials_removed, copy.cloned_materials.length);
+    assert.equal(removed.materials_by_type.texts.removed, 1);
+    assert.equal(removed.materials_by_type.text_templates.removed, 1);
+    assert.deepEqual(loadDraft(path).materials, draft.materials);
+  });
+});
+
 describe("capcut duplicate (non-media primaries and safety)", () => {
   const fix = tmpDraft();
   after(() => fix.cleanup());
 
   const before = loadDraft(fix.path);
   const textSeg = before.tracks.find((t) => t.type === "text").segments[0];
+
+  it("duplicates and removes exactly one audio material for a clip without companions", (t) => {
+    const fresh = tmpDraft();
+    t.after(fresh.cleanup);
+    const audio = before.tracks.find((track) => track.type === "audio").segments[0];
+    const copy = spawnCli(["duplicate", fresh.path, audio.id]);
+    assert.equal(copy.status, 0, copy.stderr);
+    assert.deepEqual(copy.json.cloned_materials, [
+      { type: "audios", id: copy.json.material_id, source_id: audio.material_id },
+    ]);
+    const removed = spawnCli(["remove", fresh.path, copy.json.new_segment_id]);
+    assert.equal(removed.status, 0, removed.stderr);
+    assert.equal(removed.json.materials_removed, 1);
+    assert.deepEqual(loadDraft(fresh.path).materials, before.materials);
+  });
 
   it("clones a text segment's primary material (per-segment instance, never shared)", () => {
     const r = spawnCli(["duplicate", fix.path, textSeg.id]);

@@ -20,8 +20,15 @@ import { basename, dirname, resolve } from "node:path";
 import { readJsonObjectFile, readTextIfPresent, stripBom } from "./bom.js";
 import { hexToRgb01, solidFill, uuidHex } from "./decorators.js";
 import { detectEncryption } from "./decrypt.js";
-import type { Draft, Segment, Timerange, Track } from "./draft.js";
-import { findMaterialGlobal, findSegment, loadedDraftProjectDir, makeTrack, writeAtomic } from "./draft.js";
+import type { Draft, MaterialText, Segment, Timerange, Track } from "./draft.js";
+import {
+  findMaterial,
+  findMaterialGlobal,
+  findSegment,
+  loadedDraftProjectDir,
+  makeTrack,
+  writeAtomic,
+} from "./draft.js";
 import { findEnum, type Namespace } from "./enums.js";
 import { PHOTO_META_DURATION_US, registerMediumInSidecar } from "./materials-register.js";
 import { requireSegment } from "./segment-lookup.js";
@@ -2715,6 +2722,31 @@ export function duplicateSegment(
   draft.materials[primary.type].push(primaryClone);
   newSeg.material_id = primaryClone.id as string;
   clonedMaterials.push({ type: primary.type, id: primaryClone.id as string, source_id: sourceSeg.material_id });
+
+  // CapCut 8.9+ caption templates store editable text in separate materials.
+  if (primary.type === "text_templates" && Array.isArray(primaryClone.text_info_resources)) {
+    const texts = draft.materials.texts;
+    const copies = new Map<string, MaterialText>();
+    for (const resource of primaryClone.text_info_resources) {
+      const id = resource?.text_material_id;
+      if (typeof id !== "string") continue;
+      let copy = copies.get(id);
+      if (!copy) {
+        const text = Array.isArray(texts) && findMaterial(texts, id);
+        if (!text) {
+          delete resource.text_material_id;
+          continue;
+        }
+        copy = structuredClone(text);
+        copy.id = uuid();
+        copies.set(id, copy);
+        clonedMaterials.push({ type: "texts", id: copy.id, source_id: id });
+      }
+      resource.text_material_id = copy.id;
+    }
+    // Appending during lookup would invalidate findMaterial's index for every copy.
+    for (const copy of copies.values()) texts.push(copy);
+  }
 
   // Per-segment companions referenced via extra_material_refs (speed,
   // placeholder_info, sound_channel_mapping, vocal_separation, canvas,
