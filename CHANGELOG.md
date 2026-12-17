@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Empty captions no longer expose their serialized text material JSON through text inspection and subtitle exports.
+
 ## [0.39.2] - 2026-12-17
 
 All three fixes were reported, reproduced and written by [@adityabhatkar23](https://github.com/adityabhatkar23).
