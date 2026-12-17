@@ -30,12 +30,15 @@ export function secondsToUs(s: number): number {
 }
 
 export function formatTime(us: number): string {
-  const totalSec = us / US_PER_SEC;
+  const totalCs = Math.round(Math.abs(us) / 10_000);
+  const sign = us < 0 && totalCs > 0 ? "-" : "";
+  const totalSec = Math.floor(totalCs / 100);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) return `${h}:${pad(m)}:${pad2(s)}`;
-  return `${m}:${pad2(s)}`;
+  const s = pad(totalSec % 60);
+  const cs = totalCs % 100;
+  const clock = h > 0 ? `${h}:${pad(m)}:${s}` : `${m}:${s}`;
+  return sign + (cs === 0 ? clock : `${clock}.${pad(cs)}`);
 }
 
 export function formatDuration(us: number): string {
@@ -75,13 +78,6 @@ export function parseTimeInput(input: string): number {
 
 function pad(n: number): string {
   return n.toString().padStart(2, "0");
-}
-
-function pad2(n: number): string {
-  const whole = Math.floor(n);
-  const frac = n - whole;
-  if (frac === 0) return whole.toString().padStart(2, "0");
-  return (whole + frac).toFixed(2).padStart(5, "0");
 }
 
 export function srtTime(us: number): string {

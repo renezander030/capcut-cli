@@ -5536,10 +5536,7 @@ async function cmdRestore(projectPath: string | undefined, flags: Flags): Promis
   );
 }
 
-// `prune` removes materials no segment references. The referenced set is the
-// union of every segment's material_id AND its extra_material_refs[] (the latter
-// is what keeps masks/effects/animations/fades from being wrongly deleted).
-// The sweep itself lives in pruneOrphanMaterials (shared with `remove`).
+// `prune` and `remove` share the same material sweep.
 async function cmdPrune(draft: Draft, filePath: string, flags: Flags): Promise<void> {
   const { pruneOrphanMaterials } = await import("./factory.js");
   const { removed, byType } = pruneOrphanMaterials(draft);
