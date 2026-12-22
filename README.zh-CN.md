@@ -16,6 +16,8 @@
 
 在 CapCut 中打开成果，每条轨道依然可编辑。capcut-cli 直接操作本地草稿存储：JSON 进、JSON 出，没有上传、没有 API、没有 MCP 服务，也没有 HTTP 守护进程。唯一需要主动开启的例外是实验性的 `caption --cloud`：它会把要识别的音频上传到字节跳动的服务器。
 
+> 同一作者的更多视频自动化工具会首先发布在 [github.com/renezander030](https://github.com/renezander030)：[blender-cli](https://github.com/renezander030/blender-cli)（无界面驱动 Blender 场景）、[awesome-video-automation](https://github.com/renezander030/awesome-video-automation)（视频自动化工具清单）。**[关注](https://github.com/renezander030)**，第一时间获取下一个工具。
+
 `原始录音` → `静音感知剪辑 + 样式化字幕` → `可编辑的 CapCut / 剪映草稿`
 
 **▶ 带字幕的成片示例（35 秒）**
