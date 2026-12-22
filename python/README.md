@@ -138,6 +138,7 @@ A failed job is a result with `ok: false`, not an exception.
 
 - Driving CapCut or JianYing from Python? Tell us what you are building in [this discussion](https://github.com/renezander030/capcut-cli/discussions/131); it decides what the Python client gets next.
 - Separate from sponsorship: if you are building capcut into a product, or you need it to do something it does not do yet, I take on a small number of integration engagements. Write to rene@renezander.com and say what you are building.
+- Need this wired into your video pipeline? [Fixed-price setup](https://renezander.com/capcut-setup/?utm_source=pypi&utm_medium=readme&utm_campaign=capcut-setup) by the author.
 - To support the project: [become a sponsor](https://github.com/sponsors/renezander030).
 
 ### Development
