@@ -680,7 +680,7 @@ export function writeAtomic(path: string, content: string): void {
 export function extractText(content: string): string {
   try {
     const parsed = JSON.parse(content);
-    if (parsed.text) return parsed.text;
+    if (typeof parsed.text === "string") return parsed.text;
   } catch {
     return content
       .replace(/<[^>]*>/g, "")
