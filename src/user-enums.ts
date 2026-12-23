@@ -35,14 +35,7 @@ import { MASK_FIELD_NAMES } from "./mask-fields.js";
 export const USER_ENUMS_ENV = "CAPCUT_CLI_USER_ENUMS";
 
 export type HarvestKind =
-  | "video_effects"
-  | "filters"
-  | "transitions"
-  | "masks"
-  | "audio_effects"
-  | "animations"
-  | "bubbles"
-  | "fonts";
+  "video_effects" | "filters" | "transitions" | "masks" | "audio_effects" | "animations" | "bubbles" | "fonts";
 
 export interface UserEnumEntry {
   kind: HarvestKind;
