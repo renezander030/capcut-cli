@@ -1,7 +1,7 @@
 import { basename, isAbsolute, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Draft, Segment } from "./draft.js";
-import { extractText } from "./draft.js";
+import { extractText, resolveSegmentTextMaterial } from "./draft.js";
 import { framesFor } from "./time.js";
 
 /**
@@ -638,7 +638,7 @@ export function draftToOtio(draft: Draft, options: OtioExportOptions = {}): { do
       if (track.type === "text" && captionMode === "markers") {
         const segments = [...track.segments].sort((a, b) => a.target_timerange.start - b.target_timerange.start);
         for (const segment of segments) {
-          const material = (draft.materials.texts ?? []).find((m) => m.id === segment.material_id);
+          const material = resolveSegmentTextMaterial(draft, segment)?.material;
           const text = material && typeof material.content === "string" ? extractText(material.content) : "";
           if (!text) continue;
           stackMarkers.push(

@@ -52,6 +52,7 @@ import {
   loadedDraftStore,
   readLastWrite,
   recordLastWrite,
+  resolveSegmentTextMaterial,
   saveDraft,
   setDryRun,
   setForceWrite,
@@ -1885,32 +1886,6 @@ function cmdTexts(draft: Draft, flags: Flags): void {
   }
 }
 
-function resolveSegmentTextMaterial(
-  draft: Draft,
-  seg: Segment,
-): { material: MaterialText; viaTemplate: boolean } | null {
-  const direct = findMaterial(draft.materials.texts, seg.material_id);
-  if (direct) return { material: direct, viaTemplate: false };
-
-  // CapCut 8.9+ caption templates put the segment on a text track but point its
-  // material_id at materials.text_templates[]. The actual editable text lives
-  // behind text_info_resources[].text_material_id in materials.texts[].
-  const templates = draft.materials.text_templates;
-  if (!Array.isArray(templates)) return null;
-  const template = findMaterial(templates as Array<{ id: string }>, seg.material_id) as Record<string, unknown> | null;
-  if (!template) return null;
-  const resources = template.text_info_resources;
-  if (!Array.isArray(resources)) return null;
-  for (const resource of resources) {
-    if (!resource || typeof resource !== "object") continue;
-    const textMaterialId = (resource as Record<string, unknown>).text_material_id;
-    if (typeof textMaterialId !== "string") continue;
-    const nested = findMaterial(draft.materials.texts, textMaterialId);
-    if (nested) return { material: nested, viaTemplate: true };
-  }
-  return null;
-}
-
 function cmdSetText(draft: Draft, filePath: string, segId: string, newText: string, flags: Flags, save = true): void {
   const result = findSegment(draft, segId);
   if (!result) die(`Segment not found: ${segId}`);
@@ -2534,7 +2509,7 @@ async function cmdImportTimeline(positional: string[], flags: Flags): Promise<vo
 function textTrackCues(draft: Draft): Array<Array<SegmentCue & { material: MaterialText }>> {
   return getTracksByType(draft, "text").map((track) =>
     track.segments.flatMap((seg) => {
-      const mat = findMaterial(draft.materials.texts, seg.material_id);
+      const mat = resolveSegmentTextMaterial(draft, seg)?.material;
       if (!mat) return [];
       const t = seg.target_timerange;
       return [
