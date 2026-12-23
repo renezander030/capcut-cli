@@ -84,6 +84,8 @@ Useful? [Star capcut-cli](https://github.com/renezander030/capcut-cli) to help o
 
 For more practical tools for AI agents, from video automation to checks before they ship, [follow René on GitHub](https://github.com/renezander030).
 
+Need this wired into your video pipeline? [Fixed-price setup](https://renezander.com/capcut-setup/?utm_source=github&utm_medium=readme&utm_campaign=capcut-setup) by the author.
+
 Build from source instead: `git clone https://github.com/renezander030/capcut-cli && cd capcut-cli && npm install && npm run build` (then `npm link` to expose `capcut`). Or run any command without installing: `npx capcut-cli <command>`.
 
 > [!IMPORTANT]
