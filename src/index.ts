@@ -56,6 +56,7 @@ import {
   saveDraft,
   setDryRun,
   setForceWrite,
+  setSegmentSpeed,
   setWriteContext,
   updateTextContent,
 } from "./draft.js";
@@ -1991,12 +1992,8 @@ function cmdSpeed(draft: Draft, filePath: string, segId: string, multiplier: str
   if (Number.isNaN(speed) || speed <= 0) die("Speed must be a positive number");
   const seg = result.segment;
   const oldSpeed = seg.speed;
-  seg.speed = speed;
+  setSegmentSpeed(draft, seg, speed);
   seg.source_timerange.duration = Math.round(seg.target_timerange.duration * speed);
-  for (const refId of seg.extra_material_refs) {
-    const speedMat = findMaterial(draft.materials.speeds, refId);
-    if (speedMat) speedMat.speed = speed;
-  }
   if (save) saveDraft(filePath, draft);
   out({ ok: true, id: seg.id, old_speed: oldSpeed, new_speed: speed }, flags);
 }
@@ -2381,7 +2378,7 @@ async function applyImportPlan(draft: Draft, filePath: string, plan: ImportPlan)
       const segment = findSegment(draft, created.segmentId)?.segment;
       if (!segment) die(`import-timeline: created segment disappeared: ${created.segmentId}`);
       segment.source_timerange = { start: clip.sourceStartUs, duration: clip.sourceDurationUs };
-      segment.speed = clip.speed;
+      setSegmentSpeed(draft, segment, clip.speed);
       if (clip.volume !== null) segment.volume = clip.volume;
       // ExternalReference.available_range is the media's intrinsic length —
       // stamp it so a re-export reproduces the same available_range.
