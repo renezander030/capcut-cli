@@ -8,6 +8,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 - SRT, WebVTT, ASS, OTIO caption markers and rendered captions now include text stored in CapCut 8.9+ caption templates.
 - Empty captions no longer expose their serialized text material JSON through text inspection and subtitle exports.
+- One project from a CapCut newer than the supported range no longer blocks every new draft in its folder: `init`, `quickstart`, `compile` and `migrate --from-store` seed from the newest supported project. The first three name the project passed over in a warning.
 
 ## [0.39.2] - 2026-12-17
 

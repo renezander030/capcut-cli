@@ -34,7 +34,7 @@ import { PHOTO_META_DURATION_US, registerMediumInSidecar } from "./materials-reg
 import { requireSegment } from "./segment-lookup.js";
 import { isManagedDraftPath, parseCandidate } from "./store.js";
 import { storedTextLength } from "./text-offsets.js";
-import { atLeast, versionTuple } from "./version.js";
+import { assessWriteSafety, atLeast, versionTuple } from "./version.js";
 import { fetchWikimediaAsset, isWikimediaUrl, type WikimediaAsset } from "./wikimedia.js";
 
 /**
@@ -280,6 +280,8 @@ export interface StoreSeed {
   appVersion: string;
   /** True when the project carries app-written schema markers (not a CLI-built draft). */
   appAuthored: boolean;
+  /** False when the write guard would refuse a draft carrying this project's version stamp. */
+  writable: boolean;
   mtimeMs: number;
 }
 
@@ -295,8 +297,9 @@ function hasAppMarkers(draft: Draft): boolean {
 /**
  * The best seed in a drafts ROOT: app-authored projects first (a draft this
  * CLI built from the bundled template would only reproduce the template),
- * then the newest `platform.app_version`, then the most recently modified.
- * Null when the folder holds no readable draft. One reading per project
+ * then those the write guard accepts (one project from a newer app must not
+ * block every new draft), then the newest `platform.app_version`, then the most
+ * recently modified. Null when the folder holds no readable draft. One reading per project
  * folder; the new draft being created is never in the scan (the store is read
  * before its folder exists).
  */
@@ -304,6 +307,8 @@ export interface StoreScan {
   seed: StoreSeed | null;
   /** Newest `platform.app_version` across every readable project (the #67 comparison value). */
   newestVersion: string | null;
+  /** Newest app-authored project the seed was preferred to because the write guard refuses its version. */
+  passedOver: StoreSeed | null;
   /** What the folder held, project by project — the part of the scan the
    * template report shows the user when nothing could seed. */
   store: StoreScanSummary;
@@ -334,10 +339,11 @@ export function scanStore(draftsDir: string, options: { exclude?: string } = {})
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
   } catch {
-    return { seed: null, newestVersion: null, store }; // fresh or unreadable store — nothing to seed from
+    return { seed: null, newestVersion: null, passedOver: null, store }; // fresh or unreadable store — nothing to seed from
   }
   const excluded = options.exclude ? resolve(options.exclude) : null;
   let best: StoreSeed | null = null;
+  let refused: StoreSeed | null = null;
   let newest: string | null = null;
   for (const dir of dirs) {
     if (excluded !== null && resolve(draftsDir, dir) === excluded) continue; // the draft being repaired is no donor for itself
@@ -368,9 +374,11 @@ export function scanStore(draftsDir: string, options: { exclude?: string } = {})
         draft,
         appVersion: version,
         appAuthored: hasAppMarkers(draft),
+        writable: assessWriteSafety(draft, null).action !== "refuse",
         mtimeMs: candidate.mtime ? Date.parse(candidate.mtime) : 0,
       };
       if (best === null || seedOutranks(seed, best)) best = seed;
+      if (seed.appAuthored && !seed.writable && (refused === null || seedOutranks(seed, refused))) refused = seed;
       outcome = "readable";
       break; // one reading per project folder
     }
@@ -381,7 +389,7 @@ export function scanStore(draftsDir: string, options: { exclude?: string } = {})
     else if (detectEncryption(firstDocument).encrypted) store.encrypted++;
     else store.unreadable++;
   }
-  return { seed: best, newestVersion: newest, store };
+  return { seed: best, newestVersion: newest, passedOver: best?.writable ? refused : null, store };
 }
 
 /**
@@ -416,8 +424,25 @@ export function findStoreSeed(draftsDir: string, options: { exclude?: string } =
 
 function seedOutranks(a: StoreSeed, b: StoreSeed): boolean {
   if (a.appAuthored !== b.appAuthored) return a.appAuthored;
+  if (a.writable !== b.writable) return a.writable;
   if (a.appVersion !== b.appVersion) return atLeast(a.appVersion, b.appVersion);
   return a.mtimeMs > b.mtimeMs;
+}
+
+/**
+ * The store can hold a project from an app newer than the installed one (synced
+ * from another device, say), or the installed app may itself have moved past
+ * what this CLI knows. The scan can't tell which, so the draft is built from the
+ * supported project and the other one is named.
+ */
+function passedOverWarning(scan: StoreScan): string | null {
+  if (!scan.passedOver || !scan.seed) return null;
+  const { appVersion, projectDir } = scan.passedOver;
+  return (
+    `This drafts folder also holds a project from version ${appVersion} (${projectDir}), which is outside what this CLI ` +
+    `has evidence for, so the new draft was seeded from the ${scan.seed.appVersion} project instead. If ${appVersion} is ` +
+    "the version you run, it may refuse the draft."
+  );
 }
 
 /** True when the store's projects come from a materially newer app than the template declares (#67's gate). */
@@ -470,8 +495,9 @@ export interface TemplateReport {
   /** What the drafts folder held when the skeleton was chosen (see StoreScanSummary). */
   store: StoreScanSummary;
   /** Why the app may still refuse this skeleton, when the scan could tell: the
-   * bundled template in a store the app has outgrown (#67, #111), or a store
-   * whose projects are all encrypted and could not seed. Also written to
+   * bundled template in a store the app has outgrown (#67, #111), a store
+   * whose projects are all encrypted and could not seed, or a newer project
+   * the seed was preferred to. Also written to
    * stderr; carried here so quickstart / compile / library callers see it. */
   warning?: string;
 }
@@ -646,6 +672,8 @@ export function initDraft(opts: InitOptions): {
       const content = JSON.stringify(draft, null, 0);
       for (const file of files) writeFileSync(resolve(draftPath, file), content, "utf-8");
       filePath = resolve(draftPath, files[0]);
+      const warning = passedOverWarning(scan);
+      if (warning) process.stderr.write(`WARNING: ${warning}\n`);
       template = {
         source: "store",
         path: seed.projectDir,
@@ -653,6 +681,7 @@ export function initDraft(opts: InitOptions): {
         skipped: [],
         reset,
         store: scan.store,
+        ...(warning ? { warning } : {}),
       };
     } else {
       const skipped = copyTemplateDir(opts.templateDir, draftPath);
