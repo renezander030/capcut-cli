@@ -668,6 +668,14 @@ export function setTextStyle(
   if (opts.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(opts.color)) {
     throw new Error(`--color must be #RRGGBB, got: ${opts.color}`);
   }
+  for (const [flag, value] of [
+    ["--shadow-color", opts.shadowColor],
+    ["--border-color", opts.borderColor],
+  ]) {
+    if (value !== undefined && !/^#[0-9a-fA-F]{6}$/.test(value)) {
+      throw new Error(`${flag} must be #RRGGBB, got: ${value}`);
+    }
+  }
   if (opts.fontSize !== undefined || opts.color !== undefined) {
     if (opts.fontSize !== undefined) {
       t.font_size = opts.fontSize;
@@ -717,23 +725,29 @@ export function setTextStyle(
   }
 
   if (opts.shadow) {
+    // A text whose shadow is off can carry CapCut's leftovers (an empty colour,
+    // distance 0); only a shadow that is already on has settings to keep.
+    const current = t.has_shadow ? t : {};
+    t.shadow_alpha = opts.shadowAlpha ?? current.shadow_alpha ?? 0.9;
+    t.shadow_angle = opts.shadowAngle ?? current.shadow_angle ?? -45;
+    t.shadow_color = opts.shadowColor ?? (current.shadow_color || "#000000");
+    t.shadow_distance = opts.shadowDistance ?? current.shadow_distance ?? 5;
+    t.shadow_smoothing = opts.shadowSmoothing ?? current.shadow_smoothing ?? 0.45;
     t.has_shadow = true;
-    if (opts.shadowAlpha !== undefined) t.shadow_alpha = opts.shadowAlpha;
-    if (opts.shadowAngle !== undefined) t.shadow_angle = opts.shadowAngle;
-    if (opts.shadowColor !== undefined) t.shadow_color = opts.shadowColor;
-    if (opts.shadowDistance !== undefined) t.shadow_distance = opts.shadowDistance;
-    if (opts.shadowSmoothing !== undefined) t.shadow_smoothing = opts.shadowSmoothing;
+    writeTextShadow(text);
     applied.push("shadow");
   } else if (opts.shadow === false) {
     t.has_shadow = false;
+    writeTextShadow(text);
     applied.push("shadow-off");
   }
 
   if (opts.borderWidth !== undefined || opts.borderColor !== undefined || opts.borderAlpha !== undefined) {
-    t.border_width = opts.borderWidth ?? t.border_width ?? 0;
-    t.border_color = opts.borderColor ?? t.border_color ?? "#000000";
+    t.border_width = opts.borderWidth ?? (t.border_width || 0.08);
+    t.border_color = opts.borderColor ?? (t.border_color || "#000000");
     t.border_alpha = opts.borderAlpha ?? t.border_alpha ?? 1;
     t.has_border = true;
+    writeTextBorder(text);
     applied.push("border");
   }
 
@@ -1197,6 +1211,66 @@ export function fillSolid(fill: unknown): { color?: [number, number, number]; al
     ?.solid;
 }
 
+// --- Text border and shadow as CapCut draws them ---
+// CapCut paints the outline and the drop shadow from `strokes` / `shadows` in
+// each of `content`'s style blocks, switched on by a bit of `check_flag`. The
+// material's border_* / shadow_* fields mirror them but draw nothing by
+// themselves, so these write the blocks and the bit from the fields.
+
+const BORDER_FLAG = 8;
+const SHADOW_FLAG = 32;
+export const TEXT_EFFECT_FLAGS = BORDER_FLAG | SHADOW_FLAG;
+
+/** A stored effect colour's channels; black, CapCut's default, for an empty or unreadable one. */
+function effectColor(stored: unknown): [number, number, number] {
+  return hexToRgb01(typeof stored === "string" && /^#[0-9a-fA-F]{6}/.test(stored) ? stored : "#000000");
+}
+
+/** Put `effect` (null = none) in every style block under `key`, and set or clear its bit. */
+function writeTextEffect(
+  text: MaterialText,
+  key: "strokes" | "shadows",
+  flag: number,
+  effect: Record<string, unknown> | null,
+): void {
+  let content: { styles?: Array<Record<string, unknown>> };
+  try {
+    content = JSON.parse(text.content);
+  } catch {
+    return; // no style blocks to draw from
+  }
+  if (!Array.isArray(content?.styles)) return;
+  for (const block of content.styles) {
+    if (effect) block[key] = [effect];
+    else delete block[key];
+  }
+  text.content = JSON.stringify(content);
+  const t = text as unknown as Record<string, unknown>;
+  const bits = typeof t.check_flag === "number" ? t.check_flag : 7;
+  t.check_flag = effect ? bits | flag : bits & ~flag;
+}
+
+export function writeTextBorder(text: MaterialText): void {
+  const t = text as unknown as Record<string, unknown>;
+  const width = (t.border_width as number | undefined) ?? 0;
+  const solid = { alpha: t.border_alpha ?? 1, color: effectColor(t.border_color) };
+  writeTextEffect(text, "strokes", BORDER_FLAG, t.has_border && width > 0 ? { content: { solid }, width } : null);
+}
+
+export function writeTextShadow(text: MaterialText): void {
+  const t = text as unknown as Record<string, unknown>;
+  const effect = {
+    // The same softness on two scales: CapCut's default is 0.45 on the material
+    // and 0.025 here.
+    diffuse: ((t.shadow_smoothing as number | undefined) ?? 0.45) / 18,
+    alpha: t.shadow_alpha ?? 0.9,
+    distance: t.shadow_distance ?? 5,
+    content: { solid: { color: effectColor(t.shadow_color) } },
+    angle: t.shadow_angle ?? -45,
+  };
+  writeTextEffect(text, "shadows", SHADOW_FLAG, t.has_shadow ? effect : null);
+}
+
 export function setTextRanges(
   draft: Draft,
   segmentId: string,
@@ -1253,6 +1327,9 @@ export function setTextRanges(
       italic: r?.italic ?? defaultItalic,
       underline: r?.underline ?? defaultUnderline,
       fill: solidFill(color, alpha),
+      // The outline and shadow belong to the whole text, so every block keeps them.
+      ...(base.strokes ? { strokes: base.strokes } : {}),
+      ...(base.shadows ? { shadows: base.shadows } : {}),
     };
   };
 
