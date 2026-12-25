@@ -98,12 +98,11 @@ export function runQuickstart(opts: QuickstartOptions): QuickstartResult {
     seed: opts.seed,
   });
   const canvasNote = init.canvas ? ` Canvas ${init.canvas.width}x${init.canvas.height} (${init.canvas.ratio}).` : "";
-  const templateNote =
+  const seedNote =
     init.template.source === "store"
       ? ` Skeleton seeded from the store's CapCut ${init.template.app_version} project (${init.template.path}).`
-      : init.template.warning
-        ? ` ${init.template.warning}`
-        : "";
+      : "";
+  const templateNote = seedNote + (init.template.warning ? ` ${init.template.warning}` : "");
   steps.push({
     step: "create",
     ok: true,
