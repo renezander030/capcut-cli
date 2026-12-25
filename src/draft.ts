@@ -814,6 +814,21 @@ export function getMaterialTypes(draft: Draft): Array<{ type: string; count: num
     .sort((a, b) => b.count - a.count);
 }
 
+/**
+ * Set a segment's speed in both places it is stored: the segment, and the speed
+ * material it references. CapCut plays from the material, so a segment whose
+ * material still says 1 plays at 1x and overruns into the source of the next
+ * one (what lint reports as `speed-material-mismatch`). The source range is the
+ * caller's to set.
+ */
+export function setSegmentSpeed(draft: Draft, segment: Segment, speed: number): void {
+  segment.speed = speed;
+  for (const refId of segment.extra_material_refs ?? []) {
+    const speedMat = findMaterial(draft.materials.speeds ?? [], refId);
+    if (speedMat) speedMat.speed = speed;
+  }
+}
+
 export function findMaterialGlobal(
   draft: Draft,
   id: string,

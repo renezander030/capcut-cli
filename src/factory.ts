@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { readJsonObjectFile, readTextIfPresent, stripBom } from "./bom.js";
-import { hexToRgb01, solidFill, uuidHex } from "./decorators.js";
+import { hexToRgb01, solidFill, TEXT_EFFECT_FLAGS, uuidHex } from "./decorators.js";
 import { detectEncryption } from "./decrypt.js";
 import type { Draft, MaterialText, Segment, Timerange, Track } from "./draft.js";
 import {
@@ -1912,6 +1912,9 @@ export function copyTextStyle(
         tgtC.styles[0] = { ...refC.styles[0], range: preservedRange };
         if (preservedFill !== undefined) tgtC.styles[0].fill = preservedFill;
         tgtMat.content = JSON.stringify(tgtC);
+        // The block brings the reference's outline and shadow; these bits switch them and its box on.
+        const bits = (mat: Record<string, unknown>) => (typeof mat.check_flag === "number" ? mat.check_flag : 7);
+        tgtMat.check_flag = (bits(tgtMat) & ~TEXT_EFFECT_FLAGS) | (bits(refMat) & TEXT_EFFECT_FLAGS);
       }
     } catch {
       /* keep new content */

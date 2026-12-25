@@ -277,6 +277,16 @@ describe("import-timeline (OTIO)", () => {
           timelineShape(original),
           "imported timeline must be structurally equivalent to the exported draft",
         );
+        const segments = imported.tracks.flatMap((track) => track.segments);
+        assert.ok(segments.some((segment) => segment.speed === 2));
+        for (const segment of segments) {
+          const carried = imported.materials.speeds.filter((m) => segment.extra_material_refs.includes(m.id));
+          assert.deepEqual(
+            carried.map((m) => m.speed),
+            [segment.speed],
+            "the speed material, which CapCut plays from, matches the segment",
+          );
+        }
         assert.equal(imported.fps, 30, "fps follows the OTIO rate");
         assert.equal(imported.duration, original.duration);
       } finally {

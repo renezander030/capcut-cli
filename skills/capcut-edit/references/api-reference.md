@@ -360,7 +360,7 @@ optional; at least one required.
 | `--border-color <hex>` | `#RRGGBB` |  |
 | `--border-alpha <n>` | `0`–`1` |  |
 | `--bg-color <hex>` | `#RRGGBB` | Any bg-* flag enables the background box. |
-| `--bg-alpha <n>` | `0`–`1` |  |
+| `--bg-alpha <n>` | `0`–`1` | `0` turns the box off. |
 | `--bg-style <n>` | int |  |
 | `--bg-round-radius <n>` | float |  |
 | `--bg-width <n>` | float |  |
