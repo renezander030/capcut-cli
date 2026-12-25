@@ -1024,6 +1024,17 @@ function renderCodecs(output: string, encoder?: string) {
   return { webm, video, audio: webm ? "libopus" : "aac", subtitle: webm ? "webvtt" : "mov_text" };
 }
 
+// The frame rate comes from the draft file and is written into the filtergraph
+// as it is, so a string there could add filters of its own — `movie=` would read
+// another local file into the render. Only a real number passes. A canvas size
+// that is not a number cannot do that, but it would reach ffmpeg as NaN.
+function draftNumber(value: unknown, field: string): number {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+  throw new Error(
+    `render: the draft's ${field} must be a positive number, got: ${JSON.stringify(value)?.slice(0, 80)}`,
+  );
+}
+
 export function buildRenderPlan(draft: Draft, opts: RenderOptions): RenderPlan {
   if (opts.crf !== undefined && opts.videoBitrate !== undefined) {
     throw new Error("render: crf and videoBitrate are mutually exclusive");
@@ -1036,9 +1047,9 @@ export function buildRenderPlan(draft: Draft, opts: RenderOptions): RenderPlan {
   }
   const scale = opts.scale && opts.scale > 0 ? opts.scale : 0.5;
   const canvas = draft.canvas_config ?? { width: 1920, height: 1080, ratio: "16:9" };
-  const width = Math.max(2, Math.round((canvas.width * scale) / 2) * 2);
-  const height = Math.max(2, Math.round((canvas.height * scale) / 2) * 2);
-  const fps = opts.fps && opts.fps > 0 ? opts.fps : draft.fps || 30;
+  const width = Math.max(2, Math.round((draftNumber(canvas.width, "canvas_config.width") * scale) / 2) * 2);
+  const height = Math.max(2, Math.round((draftNumber(canvas.height, "canvas_config.height") * scale) / 2) * 2);
+  const fps = opts.fps && opts.fps > 0 ? opts.fps : draftNumber(draft.fps || 30, "fps");
   const output = opts.out ?? join(dirname(""), "preview.mp4");
   const codecs = renderCodecs(output, opts.encoder);
 

@@ -816,7 +816,9 @@ export function lintDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS
           if (typeof m.path !== "string" || m.path.length === 0) continue;
           if (m.path.startsWith("http://") || m.path.startsWith("https://")) continue;
           if (!isAbsoluteAnyOs(m.path) || isUnderDir(m.path, opts.draftDir)) continue;
-          const stageable = fileExists(m.path);
+          const exists = fileExists(m.path);
+          const stageable = isStageableMedia(m.path);
+          const notMedia = exists && !stageable;
           // macOS keeps Desktop, Documents and Downloads behind a per-app
           // permission (TCC). Media there is readable by the shell that
           // wrote the draft and not necessarily by the app: JianYing 11.4
@@ -831,7 +833,8 @@ export function lintDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS
               "the draft breaks when that file moves or the folder is copied to another machine, and sandboxed " +
               "macOS builds can lose read access entirely (black screen — sun-guannan/VectCutAPI#48, #65; " +
               "luoluoluo22/jianying-editor-skill#16)" +
-              (tccFolder
+              (notMedia ? ". --fix does not copy it: its extension is not a known media type" : "") +
+              (tccFolder && !notMedia
                 ? `. ~/${tccFolder} is a macOS permission-protected folder: the app may report "no access permission" ` +
                   "and ask to relink even though the path is valid (GuanYixuan/pyJianYingDraft#198) — " +
                   "`capcut lint <project> --fix` stages the file into the draft"
@@ -839,7 +842,7 @@ export function lintDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS
             fixable: FIXABLE_CODES.has("media-outside-draft") && stageable,
             location: { material_id: m.id, path: m.path },
           };
-          if (!stageable) {
+          if (!exists) {
             // The source is gone as well, so there is nothing to stage —
             // repoint the material first, then stage it in.
             issue.suggested_command = `capcut relink <project> --dir <directory-containing-the-files>`;
@@ -1544,7 +1547,8 @@ export function fixDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS)
   // rewritten path is regenerated with resolve() from the draft folder, which
   // is the only path shape the factory ever writes — wrong-OS separators in
   // the old value disappear by construction, never by string conversion. A
-  // missing source is skipped (report-only: nothing on disk to stage) and
+  // missing source is skipped (report-only: nothing on disk to stage), so is a
+  // file that is not media (see isStageableMedia), and
   // dry-run skips the whole pass, because a file copy is a side effect the
   // caller's discarded draft write cannot roll back.
   if (opts.draftDir && opts.checkLocalPaths && !opts.dryRun) {
@@ -1554,7 +1558,7 @@ export function fixDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS)
         if (typeof m.path !== "string" || m.path.length === 0) continue;
         if (m.path.startsWith("http://") || m.path.startsWith("https://")) continue;
         if (!isAbsoluteAnyOs(m.path) || isUnderDir(m.path, opts.draftDir)) continue;
-        if (!fileExists(m.path)) continue;
+        if (!isStageableMedia(m.path)) continue;
         const assetKind = kind === "audios" ? "audio" : "video";
         const assetsDir = resolve(opts.draftDir, "assets", assetKind);
         const destPath = copyAssetDeduped(m.path, assetsDir, assetKind === "audio" ? "audio.mp3" : "media");
@@ -1955,6 +1959,17 @@ function fileExists(path: string): boolean {
 // placeholder) path resolves against the draft folder and is never flagged.
 function isAbsoluteAnyOs(p: string): boolean {
   return p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("\\\\");
+}
+
+// The path comes from the draft, which may be someone else's: without this, a
+// draft naming a key or a password file gets it copied into a folder that is
+// about to be shared. `.ts` is left out because it is also TypeScript source.
+const MEDIA_FILE =
+  /\.(?:mp4|m4v|mov|mkv|webm|avi|flv|wmv|mpe?g|mts|m2ts|3gp|mxf|mp3|wav|m4a|aac|flac|ogg|oga|opus|wma|aiff?|caf|amr|ac3|jpe?g|png|webp|gif|bmp|tiff?|hei[cf]|avif)$/i;
+
+/** Whether --fix may copy this file into the draft: it exists and its name says it is media. */
+function isStageableMedia(path: string): boolean {
+  return MEDIA_FILE.test(path) && fileExists(path);
 }
 
 // Prefix containment tolerant of wrong-OS separators, the same both-styles

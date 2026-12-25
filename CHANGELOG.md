@@ -4,16 +4,25 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.39.3] - 2026-12-25
+
+The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).
+
+### Security
+
+- `render` refuses a draft whose `fps` or canvas size is not a positive number. A crafted `fps` string could add ffmpeg filters that read other local files into the video (#212).
+- `lint --fix` copies a file from outside the draft into `assets/` only when its extension is a known media type. A crafted draft could have any readable file, such as a private key, copied into the project folder (#213). Media with another extension, or none, is still reported and stays where it is; `.ts` counts as not media.
+
 ### Fixed
 
 - SRT, WebVTT, ASS, OTIO caption markers and rendered captions now include text stored in CapCut 8.9+ caption templates.
 - Empty captions no longer expose their serialized text material JSON through text inspection and subtitle exports.
-- One project from a CapCut newer than the supported range no longer blocks every new draft in its folder: `init`, `quickstart`, `compile` and `migrate --from-store` seed from the newest supported project. The first three name the project passed over in a warning.
-- Text borders and shadows now show in CapCut: `text-style`, `compile`, presets and caption style refs write them into the text's style blocks and set the `check_flag` bits CapCut draws them from, and `text-ranges` keeps them.
-- Text background boxes (`--bg-*`, `bgColor` and the rest in `compile`) now show in CapCut too: their `check_flag` bit was never set. `--bg-alpha 0` turns a box off.
+- One project from a CapCut newer than the supported range no longer blocks every new draft in its folder: `init`, `quickstart`, `compile` and `migrate --from-store` seed from the newest supported project. The first three name the project passed over in a warning (#226, #223).
+- Text borders and shadows now show in CapCut: `text-style`, `compile`, presets and caption style refs write them into the text's style blocks and set the `check_flag` bits CapCut draws them from, and `text-ranges` keeps them (#227, #224).
+- Text background boxes (`--bg-*`, `bgColor` and the rest in `compile`) now show in CapCut too: their `check_flag` bit was never set. `--bg-alpha 0` turns a box off (#230, #224).
 - `text-style` refuses a `--border-color`, `--shadow-color` or `--bg-color` that is not `#RRGGBB`.
-- `compile` and `import-timeline` set a clip's speed on its speed material as well as on the segment. CapCut plays from the material, so a slowed clip played at 1x and the next one replayed its frames.
-- `compile` applies `alignment` on a text item (0, 1 or 2) instead of ignoring it.
+- `compile` and `import-timeline` set a clip's speed on its speed material as well as on the segment. CapCut plays from the material, so a slowed clip played at 1x and the next one replayed its frames (#228, #225).
+- `compile` applies `alignment` on a text item (0, 1 or 2) instead of ignoring it (#229, #225).
 
 ## [0.39.2] - 2026-12-17
 
