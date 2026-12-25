@@ -671,6 +671,7 @@ export function setTextStyle(
   for (const [flag, value] of [
     ["--shadow-color", opts.shadowColor],
     ["--border-color", opts.borderColor],
+    ["--bg-color", opts.bgColor],
   ]) {
     if (value !== undefined && !/^#[0-9a-fA-F]{6}$/.test(value)) {
       throw new Error(`${flag} must be #RRGGBB, got: ${value}`);
@@ -762,14 +763,15 @@ export function setTextStyle(
     opts.bgVOffset !== undefined
   ) {
     t.has_text_shadow_config = true;
-    if (opts.bgColor !== undefined) t.background_color = opts.bgColor;
-    if (opts.bgAlpha !== undefined) t.background_alpha = opts.bgAlpha;
+    t.background_color = opts.bgColor ?? (t.background_color || "#000000");
+    t.background_alpha = opts.bgAlpha ?? (t.background_alpha || 1);
     if (opts.bgStyle !== undefined) t.background_style = opts.bgStyle;
     if (opts.bgRoundRadius !== undefined) t.background_round_radius = opts.bgRoundRadius;
     if (opts.bgWidth !== undefined) t.background_width = opts.bgWidth;
     if (opts.bgHeight !== undefined) t.background_height = opts.bgHeight;
     if (opts.bgHOffset !== undefined) t.background_horizontal_offset = opts.bgHOffset;
     if (opts.bgVOffset !== undefined) t.background_vertical_offset = opts.bgVOffset;
+    writeTextBackground(text);
     applied.push("bg");
   }
 
@@ -1211,15 +1213,18 @@ export function fillSolid(fill: unknown): { color?: [number, number, number]; al
     ?.solid;
 }
 
-// --- Text border and shadow as CapCut draws them ---
+// --- Text border, shadow and background box as CapCut draws them ---
 // CapCut paints the outline and the drop shadow from `strokes` / `shadows` in
 // each of `content`'s style blocks, switched on by a bit of `check_flag`. The
 // material's border_* / shadow_* fields mirror them but draw nothing by
-// themselves, so these write the blocks and the bit from the fields.
+// themselves, so these write the blocks and the bit from the fields. The
+// background box is drawn from the material's background_* fields, but it too
+// needs its bit.
 
 const BORDER_FLAG = 8;
+const BACKGROUND_FLAG = 16;
 const SHADOW_FLAG = 32;
-export const TEXT_EFFECT_FLAGS = BORDER_FLAG | SHADOW_FLAG;
+export const TEXT_EFFECT_FLAGS = BORDER_FLAG | BACKGROUND_FLAG | SHADOW_FLAG;
 
 /** A stored effect colour's channels; black, CapCut's default, for an empty or unreadable one. */
 function effectColor(stored: unknown): [number, number, number] {
@@ -1245,9 +1250,26 @@ function writeTextEffect(
     else delete block[key];
   }
   text.content = JSON.stringify(content);
+  setEffectFlag(text, flag, effect !== null);
+}
+
+function setEffectFlag(text: MaterialText, flag: number, on: boolean): void {
   const t = text as unknown as Record<string, unknown>;
   const bits = typeof t.check_flag === "number" ? t.check_flag : 7;
-  t.check_flag = effect ? bits | flag : bits & ~flag;
+  t.check_flag = on ? bits | flag : bits & ~flag;
+}
+
+/** Whether CapCut draws a box behind this text; its color can be left over from one that is off. */
+export function hasTextBackground(text: MaterialText): boolean {
+  const { check_flag } = text as unknown as Record<string, unknown>;
+  return typeof check_flag === "number" && (check_flag & BACKGROUND_FLAG) !== 0;
+}
+
+/** Switch the box on, or off for an empty color or alpha 0. */
+export function writeTextBackground(text: MaterialText): void {
+  const t = text as unknown as Record<string, unknown>;
+  const alpha = (t.background_alpha as number | undefined) ?? 1;
+  setEffectFlag(text, BACKGROUND_FLAG, Boolean(t.background_color) && alpha > 0);
 }
 
 export function writeTextBorder(text: MaterialText): void {

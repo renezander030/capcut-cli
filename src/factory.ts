@@ -1883,7 +1883,7 @@ export function copyTextStyle(
         tgtC.styles[0] = { ...refC.styles[0], range: preservedRange };
         if (preservedFill !== undefined) tgtC.styles[0].fill = preservedFill;
         tgtMat.content = JSON.stringify(tgtC);
-        // The block brings the reference's outline and shadow; these bits switch them on.
+        // The block brings the reference's outline and shadow; these bits switch them and its box on.
         const bits = (mat: Record<string, unknown>) => (typeof mat.check_flag === "number" ? mat.check_flag : 7);
         tgtMat.check_flag = (bits(tgtMat) & ~TEXT_EFFECT_FLAGS) | (bits(refMat) & TEXT_EFFECT_FLAGS);
       }

@@ -8,9 +8,12 @@ import { tmpDir, tmpDraft } from "./helpers/tmp-draft.mjs";
 // CapCut draws a text's outline and drop shadow from `strokes` / `shadows` in
 // each of `content`'s style blocks, switched on by bits of `check_flag`
 // (8 outline, 32 shadow). The material's border_* / shadow_* fields alone show
-// as plain text, so every command that styles text has to write both.
+// as plain text, so every command that styles text has to write both. The
+// background box has no style-block part: CapCut draws it from the material's
+// background_* fields once bit 16 is set.
 
 const BORDER = 8;
+const BOX = 16;
 const SHADOW = 32;
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
 
@@ -132,7 +135,7 @@ describe("text-style — border and shadow are written where CapCut draws them",
     for (const block of styles) assert.ok(block.strokes.length === 1 && block.shadows.length === 1);
   });
 
-  for (const flag of ["--border-color", "--shadow-color"]) {
+  for (const flag of ["--border-color", "--shadow-color", "--bg-color"]) {
     it(`refuses a non-hex ${flag} and changes nothing`, (t) => {
       const { fix, id } = withText(t);
       const before = readFileSync(fix.path, "utf-8");
@@ -142,6 +145,70 @@ describe("text-style — border and shadow are written where CapCut draws them",
       assert.equal(readFileSync(fix.path, "utf-8"), before);
     });
   }
+});
+
+describe("text-style — the background box is switched on", () => {
+  it("sets the flag bit and keeps the box's own settings", (t) => {
+    const { style, material } = withText(t);
+    style("--bg-color", "#C02020", "--bg-alpha", "0.6", "--bg-style", "2", "--bg-round-radius", "0.4");
+    const mat = material();
+    assert.equal(mat.check_flag, 7 | BOX);
+    assert.deepEqual(
+      [mat.background_color, mat.background_alpha, mat.background_style, mat.background_round_radius],
+      ["#C02020", 0.6, 2, 0.4],
+    );
+  });
+
+  it("fills in black and opaque when a flag for something else opens the box", (t) => {
+    const { style, material } = withText(t);
+    style("--bg-round-radius", "0.4");
+    const mat = material();
+    assert.deepEqual([mat.background_color, mat.background_alpha, mat.check_flag], ["#000000", 1, 7 | BOX]);
+  });
+
+  it("goes off at alpha 0 and comes back with the next flag, the border untouched", (t) => {
+    const { style, material } = withText(t);
+    style("--bg-color", "#C02020", "--border-width", "0.08");
+    assert.equal(material().check_flag, 7 | BORDER | BOX);
+    style("--bg-alpha", "0");
+    assert.equal(material().check_flag, 7 | BORDER);
+    style("--bg-color", "#00FF00");
+    assert.deepEqual([material().background_alpha, material().check_flag], [1, 7 | BORDER | BOX]);
+  });
+
+  it("stays on when the shadow is turned off, and when ranges are set", (t) => {
+    const { fix, id, run, style, material } = withText(t);
+    style("--bg-color", "#C02020", "--shadow");
+    style("--no-shadow");
+    run("text-ranges", fix.path, id, "--styles", JSON.stringify([{ start: 0, end: 5, font_color: "#FFD700" }]));
+    assert.equal(material().check_flag, 7 | BOX);
+  });
+
+  it("a preset carries it to another text, and one without it clears it", (t) => {
+    const { fix, id, run, style, material } = withText(t);
+    const plain = join(fix.dir, "plain.json");
+    const boxed = join(fix.dir, "boxed.json");
+    run("make-preset", fix.path, id, "--out", plain);
+    style("--bg-color", "#C02020");
+    run("make-preset", fix.path, id, "--out", boxed);
+    const other = run("add-text", fix.path, "3s", "1s", "Other").json.segment_id;
+    run("text-style", fix.path, other, "--preset", boxed);
+    assert.deepEqual([material(other).background_color, material(other).check_flag], ["#C02020", 7 | BOX]);
+    run("text-style", fix.path, other, "--preset", plain);
+    assert.equal(material(other).check_flag, 7);
+  });
+
+  it("a preset leaves behind a color whose box is off", (t) => {
+    const { fix, id, run, material } = withText(t);
+    const draft = JSON.parse(readFileSync(fix.path, "utf-8"));
+    Object.assign(draft.materials.texts.at(-1), { background_color: "#C02020", background_alpha: 1, check_flag: 7 });
+    writeFileSync(fix.path, JSON.stringify(draft));
+    const preset = join(fix.dir, "off.json");
+    run("make-preset", fix.path, id, "--out", preset);
+    const other = run("add-text", fix.path, "3s", "1s", "Other").json.segment_id;
+    run("text-style", fix.path, other, "--preset", preset);
+    assert.equal(material(other).check_flag, 7);
+  });
 });
 
 describe("border and shadow survive the other text commands", () => {
@@ -197,7 +264,7 @@ describe("border and shadow survive the other text commands", () => {
   });
 });
 
-describe("compile — border and shadow", () => {
+describe("compile — border, shadow and background box", () => {
   it("reach the text, its ranges and the captions styled after it", (t) => {
     const { dir, cleanup } = tmpDir();
     t.after(cleanup);
@@ -205,6 +272,7 @@ describe("compile — border and shadow", () => {
     const style = {
       ...{ shadow: true, shadowColor: "#000000", shadowAlpha: 0.8, shadowAngle: -45, shadowDistance: 5 },
       ...{ shadowSmoothing: 0.45, borderWidth: 0.08, borderColor: "#000000", borderAlpha: 1 },
+      bgColor: "#C02020",
     };
     const spec = {
       name: "T",
@@ -222,7 +290,8 @@ describe("compile — border and shadow", () => {
     const { texts } = JSON.parse(readFileSync(join(out, "draft_content.json"), "utf-8")).materials;
     assert.equal(texts.length, 2);
     for (const mat of texts) {
-      assert.equal(mat.check_flag, 7 | BORDER | SHADOW);
+      assert.equal(mat.check_flag, 7 | BORDER | BOX | SHADOW);
+      assert.equal(mat.background_color, "#C02020");
       for (const block of JSON.parse(mat.content).styles) {
         assert.deepEqual(block.strokes, [{ content: { solid: { alpha: 1, color: [0, 0, 0] } }, width: 0.08 }]);
         near(block.shadows[0].diffuse, 0.025);

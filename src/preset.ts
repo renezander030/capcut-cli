@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { stripBom } from "./bom.js";
 import {
+  hasTextBackground,
   hexToRgb01,
   requireTextMaterial,
   rgb01ToHex,
@@ -8,6 +9,7 @@ import {
   setTextRanges,
   solidFill,
   type TextRangeInput,
+  writeTextBackground,
   writeTextBorder,
   writeTextShadow,
 } from "./decorators.js";
@@ -69,6 +71,8 @@ export function extractTextPreset(
   for (const f of STYLE_FIELDS) {
     if (m[f] !== undefined) style[f] = m[f];
   }
+  // An empty color is how CapCut saves a text with no box; applying it clears one.
+  if (!hasTextBackground(mat)) style.background_color = "";
 
   // Fill gaps from the content's base style block — CapCut renders from there,
   // and add-text only stamps some of these at the material level.
@@ -335,6 +339,7 @@ export function applyTextPreset(
   }
   if (preset.style.has_border !== undefined) writeTextBorder(mat);
   if (preset.style.has_shadow !== undefined) writeTextShadow(mat);
+  if (preset.style.background_color !== undefined) writeTextBackground(mat);
 
   if (preset.transform && seg.clip) {
     seg.clip.transform = { x: preset.transform.x, y: preset.transform.y };

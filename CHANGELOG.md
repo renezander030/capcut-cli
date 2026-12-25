@@ -9,7 +9,8 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 - SRT, WebVTT, ASS, OTIO caption markers and rendered captions now include text stored in CapCut 8.9+ caption templates.
 - Empty captions no longer expose their serialized text material JSON through text inspection and subtitle exports.
 - Text borders and shadows now show in CapCut: `text-style`, `compile`, presets and caption style refs write them into the text's style blocks and set the `check_flag` bits CapCut draws them from, and `text-ranges` keeps them.
-- `text-style` refuses a `--border-color` or `--shadow-color` that is not `#RRGGBB`.
+- Text background boxes (`--bg-*`, `bgColor` and the rest in `compile`) now show in CapCut too: their `check_flag` bit was never set. `--bg-alpha 0` turns a box off.
+- `text-style` refuses a `--border-color`, `--shadow-color` or `--bg-color` that is not `#RRGGBB`.
 
 ## [0.39.2] - 2026-12-17
 
