@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `export-timeline` writes a sped-up or slowed clip with its length on the timeline, as OpenTimelineIO defines it, and `import-timeline` reads it that way. A 1s clip at 2x was exported as 2s long, so every later clip on the track moved in other editors, and a retimed clip from another editor came in with the wrong length. Files exported by earlier versions still import as before.
+
 ## [0.39.3] - 2026-12-25
 
 The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).
