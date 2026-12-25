@@ -33,6 +33,7 @@ import {
   loadDraft,
   loadedDraftStore,
   saveDraft,
+  setSegmentSpeed,
 } from "./draft.js";
 import {
   addAudio,
@@ -95,6 +96,8 @@ export interface CompileItem {
   volume?: number;
   fontSize?: number;
   color?: string;
+  /** Text only: 0 left, 1 center (default), 2 right. */
+  alignment?: number;
   x?: number;
   y?: number;
   width?: number;
@@ -289,6 +292,9 @@ export function validateSpec(spec: unknown): asserts spec is CompileSpec {
         throw new Error(`compile: ${where}.type must be video or photo`);
       }
       if (item.color !== undefined) validateColor(item.color, `${where}.color`);
+      if (item.alignment !== undefined && ![0, 1, 2].includes(item.alignment as number)) {
+        throw new Error(`compile: ${where}.alignment must be 0, 1 or 2 (left, center, right)`);
+      }
       for (const field of ["fontSize", "width", "height"] as const) {
         if (typeof item[field] === "number" && item[field] <= 0) {
           throw new Error(`compile: ${where}.${field} must be > 0`);
@@ -1014,6 +1020,7 @@ function populateDraft(
           duration,
           fontSize: item.fontSize,
           color: item.color,
+          alignment: item.alignment,
           x: item.x,
           y: item.y,
           trackName: track.name,
@@ -1163,7 +1170,7 @@ function applyItemProperties(draft: Draft, segmentId: string, item: CompileItem)
   if (item.sourceStart !== undefined) segment.source_timerange.start = Math.round(item.sourceStart * US);
   if (item.speed !== undefined) {
     if (!(item.speed > 0)) throw new Error(`compile: speed must be > 0 for ref ${item.ref ?? segmentId}`);
-    segment.speed = item.speed;
+    setSegmentSpeed(draft, segment, item.speed);
     segment.source_timerange.duration = Math.round(segment.target_timerange.duration * item.speed);
   }
   if (item.volume !== undefined) segment.volume = item.volume;
