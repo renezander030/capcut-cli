@@ -2776,7 +2776,7 @@ async function cmdAddAudio(draft: Draft, filePath: string, positional: string[],
 
 async function cmdTts(draft: Draft, filePath: string, positional: string[], flags: Flags): Promise<void> {
   const { normalizeSpeech } = await import("./number-speech.js");
-  const { collisionSafeOutPath, synthesizeSpeech } = await import("./tts.js");
+  const { buildTtsArgv, collisionSafeOutPath, synthesizeSpeech } = await import("./tts.js");
   const { addAudio } = await import("./factory.js");
   const { probeMedia } = await import("./probe.js");
   if (flags.text !== undefined && flags.textFile !== undefined) {
@@ -2837,11 +2837,38 @@ async function cmdTts(draft: Draft, filePath: string, positional: string[], flag
   // fetch path) so its copyAssetDeduped becomes a no-op on the same file.
   const assetsDir = path.resolve(draftProjectDir(filePath), "assets", "audio");
   const outPath = collisionSafeOutPath(assetsDir);
+  const noDuration =
+    "The synthesized audio's duration could not be probed. Pass duration explicitly or install ffprobe.";
+  if (isDryRun()) {
+    // The engine is not run, so what only its audio can tell (size, probe, an omitted duration) is null.
+    const { delivery } = buildTtsArgv(flags.ttsCmd, spokenText, outPath);
+    const planned = durationStr ? parseTimeInput(durationStr) : null;
+    if (planned === null ? flags.noProbe : planned <= 0) die(noDuration);
+    saveDraft(filePath, draft); // writes nothing: previews the version warning
+    out(
+      {
+        ok: true,
+        executed: false,
+        path: outPath,
+        bytes: null,
+        text_chars: text.length,
+        text_delivery: delivery,
+        spoken_text: spokenText,
+        start_us: start,
+        duration_us: planned,
+        duration_source: planned === null ? null : "argument",
+        media_probe: null,
+        ...(lexicon ? { lexicon } : {}),
+      },
+      flags,
+    );
+    return;
+  }
   const synthesis = synthesizeSpeech(spokenText, flags.ttsCmd, outPath);
   const media = flags.noProbe ? null : probeMedia(outPath, flags.ffprobeCmd);
   const duration = durationStr ? parseTimeInput(durationStr) : media?.durationUs;
   if (!duration || duration <= 0) {
-    die("The synthesized audio's duration could not be probed. Pass duration explicitly or install ffprobe.");
+    die(noDuration);
   }
   if (durationStr && media?.durationUs && duration > media.durationUs + 10_000) {
     die(`Requested duration ${duration}us exceeds synthesized duration ${media.durationUs}us.`);
