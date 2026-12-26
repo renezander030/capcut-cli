@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `import-srt`, `quickstart --srt`, `detect-retakes --srt`, `compile` captions and `dub` read YouTube's automatic captions, as WebVTT and as the SRT that `yt-dlp --convert-subs srt` makes of them. These files put a blank line between a cue's timing and its text, and the whole file was refused with "Invalid WebVTT cue timing" or "Invalid SRT timestamp".
+
 ## [0.39.3] - 2026-12-25
 
 The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).

@@ -30,6 +30,18 @@ function tsToUs(h: string, m: string, s: string, ms: string): number {
   return ((parseInt(h, 10) * 3600 + parseInt(m, 10) * 60 + parseInt(s, 10)) * 1000 + parseInt(msPadded, 10)) * 1000;
 }
 
+/**
+ * Where a cue's text starts, given the line after its timing. YouTube's automatic captions open a cue with a line
+ * that holds one space, and ffmpeg writes it as an empty line when yt-dlp converts them to SRT. Lines matching
+ * `skip` are passed over when text follows; before the next cue or the end of the file the cue has no text.
+ */
+function cueTextStart(lines: string[], from: number, skip: RegExp): number {
+  let at = from;
+  while (at < lines.length && skip.test(lines[at])) at++;
+  const line = lines[at] ?? "";
+  return line.trim() === "" || line.includes("-->") || lines[at + 1]?.includes("-->") ? from : at;
+}
+
 export function parseSrt(content: string, styled = false): SrtCue[] {
   const cues: SrtCue[] = [];
   const lines = content.replace(/\r\n?/g, "\n").split("\n");
@@ -48,7 +60,7 @@ export function parseSrt(content: string, styled = false): SrtCue[] {
     if (!m) throw new Error(`Invalid SRT timestamp near line ${i + 1}: ${lines[i]}`);
     const startUs = tsToUs(m[1], m[2], m[3], m[4]);
     const endUs = tsToUs(m[5], m[6], m[7], m[8]);
-    i++;
+    i = cueTextStart(lines, i + 1, /^\s*$/);
     const textLines: string[] = [];
     while (i < lines.length && lines[i].trim() !== "") {
       textLines.push(lines[i]);
@@ -125,6 +137,11 @@ export function parseVtt(content: string, styled = false): SrtCue[] {
     }
     const index = cues.length + 1;
     if (endUs <= startUs) throw new Error(`WebVTT cue ${index} has end <= start`);
+    if (block.length === at + 1) {
+      // Only an empty line ends a WebVTT cue; one with just spaces is text.
+      i = cueTextStart(lines, i, /^\s+$/);
+      while (i < lines.length && !blank(lines[i])) block.push(lines[i++]);
+    }
     const raw = vttCueText(block.slice(at + 1), styled);
     cues.push({ index, startUs, endUs, ...(styled ? parseSubtitleMarkup(raw) : { text: raw }) });
   }
