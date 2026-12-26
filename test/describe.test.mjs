@@ -76,6 +76,13 @@ describe("describe", () => {
     assert.ok(Array.isArray(r.json.commands) && r.json.commands.length > 0);
   });
 
+  it("drains stdout fully when piped and immediately exited", () => {
+    const r = spawnCli(["describe"]);
+    assert.equal(r.status, 0);
+    assert.ok(r.stdout.length > 8192, "describe output should be large enough to span multiple chunks/drain buffers");
+    assert.equal(r.json.name, "capcut-cli");
+  });
+
   it("describes every command with a non-empty summary (no undescribed commands)", () => {
     const r = spawnCli(["describe"]);
     const undescribed = r.json.commands.filter((c) => !c.name || !c.summary || c.summary.length === 0);

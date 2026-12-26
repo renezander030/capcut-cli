@@ -7169,8 +7169,27 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((e) => {
-  const msg = e instanceof Error ? e.message : String(e);
-  process.stderr.write(`${JSON.stringify({ error: msg })}\n`);
-  process.exit(1);
-});
+async function drainAndExit(code: number): Promise<void> {
+  const streams = [process.stdout, process.stderr];
+  await Promise.all(
+    streams.map(
+      (s) =>
+        new Promise<void>((resolve) => {
+          if (s.writableLength === 0) {
+            resolve();
+          } else {
+            s.write("", () => resolve());
+          }
+        })
+    )
+  );
+  process.exit(code);
+}
+
+main()
+  .then(() => drainAndExit(0))
+  .catch(async (e) => {
+    const msg = e instanceof Error ? e.message : String(e);
+    process.stderr.write(`${JSON.stringify({ error: msg })}\n`);
+    await drainAndExit(1);
+  });
