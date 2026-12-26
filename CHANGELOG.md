@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `--dry-run` leaves the disk alone in more commands. `init`, `quickstart`, `compile` (also with `--data`) and `import-timeline --out` neither create nor register a draft, so the real run is not refused afterwards. `cut`, `concat`, `save-template`, `export-ass` and `export-timeline` leave the `--out` file alone. `add-video`, `add-audio` and `import-timeline --into` copy and register no local media.
+
 ## [0.39.3] - 2026-12-25
 
 The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).
