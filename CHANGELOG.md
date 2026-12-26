@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `concat` keeps the second draft's parallel tracks apart when they share a type and name, as CapCut's unnamed tracks do: they extend the first draft's matching tracks one to one, in layer order, and the rest are appended. Before, they all landed on the first matching track, where their clips overlapped.
+
 ## [0.39.3] - 2026-12-25
 
 The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).
