@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `concat` keeps the second draft's text in CapCut 8.9+ template captions when both drafts share material ids, as copies of one project do. Before, those captions showed the first draft's text, and a later `prune` deleted their own.
+
 ## [0.39.3] - 2026-12-25
 
 The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).
