@@ -12,7 +12,9 @@ function tree(dir) {
   const entries = {};
   for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
     const path = join(entry.parentPath ?? entry.path, entry.name);
-    entries[path.slice(dir.length + 1)] = entry.isDirectory() ? "directory" : readFileSync(path, "utf-8");
+    entries[path.slice(dir.length + 1).replaceAll("\\", "/")] = entry.isDirectory()
+      ? "directory"
+      : readFileSync(path, "utf-8");
   }
   return entries;
 }
