@@ -4614,6 +4614,7 @@ interface BatchOp {
   start?: string;
   duration?: string;
   track?: string;
+  from?: string;
 }
 
 function execBatchOp(draft: Draft, filePath: string, op: BatchOp, flags: Flags): void {
@@ -4629,7 +4630,7 @@ function execBatchOp(draft: Draft, filePath: string, op: BatchOp, flags: Flags):
       break;
     case "shift-all":
       if (!op.offset) die(`batch shift-all requires offset`);
-      cmdShiftAll(draft, filePath, op.offset, { ...silent, track: op.track }, false);
+      cmdShiftAll(draft, filePath, op.offset, { ...silent, track: op.track, fromTime: op.from }, false);
       break;
     case "speed":
       if (!op.id || op.speed === undefined) die(`batch speed requires id and speed`);
@@ -6084,6 +6085,17 @@ async function cmdConcat(positional: string[], flags: Flags): Promise<void> {
       s.target_timerange = { ...s.target_timerange, start: s.target_timerange.start + offset };
     }
   }
+  // CapCut 8.9+ caption templates reference their texts from the material itself.
+  const templates = b.materials.text_templates;
+  if (Array.isArray(templates)) {
+    for (const template of templates) {
+      if (!Array.isArray(template?.text_info_resources)) continue;
+      for (const resource of template.text_info_resources) {
+        const fresh = matRemap.get(resource?.text_material_id);
+        if (fresh) resource.text_material_id = fresh;
+      }
+    }
+  }
   // 3. Merge B materials into A.
   for (const [type, arr] of Object.entries(b.materials)) {
     if (!Array.isArray(arr)) continue;
@@ -6091,11 +6103,21 @@ async function cmdConcat(positional: string[], flags: Flags): Promise<void> {
     if (Array.isArray(dest)) dest.push(...arr);
     else (a.materials as Record<string, unknown[]>)[type] = [...arr];
   }
-  // 4. Merge B tracks into A: same type+name extends; otherwise appended.
+  // 4. Merge B tracks into A: same type+name extends; otherwise appended. Names repeat (CapCut leaves them empty), so
+  // each A track takes one B track, in layer order: two B tracks on one would overlap.
+  const unmatched = [...a.tracks];
   for (const bt of b.tracks) {
-    const match = a.tracks.find((at) => at.type === bt.type && at.name === bt.name);
-    if (match) match.segments.push(...bt.segments);
-    else a.tracks.push(bt);
+    const index = unmatched.findIndex((at) => at.type === bt.type && at.name === bt.name);
+    const target = index === -1 ? bt : unmatched.splice(index, 1)[0];
+    const targetId = target === bt && a.tracks.some((at) => at.id === bt.id) ? uuid() : target.id;
+    // Segments the CLI wrote name their track in raw_segment_id.
+    for (const s of bt.segments) if (s.raw_segment_id && s.raw_segment_id === bt.id) s.raw_segment_id = targetId;
+    if (target === bt) {
+      bt.id = targetId;
+      a.tracks.push(bt);
+    } else {
+      target.segments.push(...bt.segments);
+    }
   }
   a.duration = offset + (b.duration || 0);
 
