@@ -25,6 +25,7 @@ import {
   findMaterial,
   findMaterialGlobal,
   findSegment,
+  isDryRun,
   loadedDraftProjectDir,
   makeTrack,
   writeAtomic,
@@ -163,18 +164,21 @@ export function planAssetCopy(srcPath: string, assetsDir: string, fallbackName: 
  * skipping silently leaves the draft pointing at the wrong content. In that case
  * we de-collide by writing under a content-hashed name and warn on stderr.
  *
- * Returns the destination path the draft should reference.
+ * Returns the destination path the draft should reference. Copies nothing under --dry-run.
  */
 export function copyAssetDeduped(srcPath: string, assetsDir: string, fallbackName: string): string {
   const plan = planAssetCopy(srcPath, assetsDir, fallbackName);
   if (!plan.copyNeeded) return plan.destination;
-  mkdirSync(assetsDir, { recursive: true });
+  const dryRun = isDryRun();
   const filename = basename(srcPath) || fallbackName;
-  copyFileSync(srcPath, plan.destination, constants.COPYFILE_EXCL);
+  if (!dryRun) {
+    mkdirSync(assetsDir, { recursive: true });
+    copyFileSync(srcPath, plan.destination, constants.COPYFILE_EXCL);
+  }
   if (plan.collision) {
     console.warn(
       `Warning: "assets/${basename(assetsDir)}/${filename}" already exists from a different source file; ` +
-        `copied "${srcPath}" to "${basename(plan.destination)}" instead. The draft references the correct content.`,
+        `${dryRun ? "would copy" : "copied"} "${srcPath}" to "${basename(plan.destination)}" instead. The draft references the correct content.`,
     );
   }
   return plan.destination;
@@ -599,20 +603,23 @@ function readTemplateTimeline(templateDir: string): { file: string; draft: Draft
 function copyTemplateDir(templateDir: string, draftPath: string): string[] {
   const root = resolve(templateDir);
   const skipped: string[] = [];
-  mkdirSync(draftPath, { recursive: true });
+  if (!isDryRun()) mkdirSync(draftPath, { recursive: true });
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (templateSkipsEntry(entry.name)) {
       skipped.push(entry.name);
       continue;
     }
-    cpSync(resolve(root, entry.name), resolve(draftPath, entry.name), { recursive: true });
+    if (!isDryRun()) cpSync(resolve(root, entry.name), resolve(draftPath, entry.name), { recursive: true });
   }
   return skipped;
 }
 
+/** Create a draft from a template or the store. Under --dry-run nothing is written: work on `draft`, not `filePath`. */
 export function initDraft(opts: InitOptions): {
   draftPath: string;
   filePath: string;
+  /** The new draft's timeline. */
+  draft: Draft;
   registered: boolean;
   canvas: CanvasConfig | null;
   template: TemplateReport;
@@ -640,11 +647,15 @@ export function initDraft(opts: InitOptions): {
 
   // Exclusive creation establishes ownership: a concurrent creator is never
   // mistaken for a directory this invocation may clean up.
-  mkdirSync(opts.draftsDir, { recursive: true });
-  mkdirSync(draftPath);
-  const owned = lstatSync(draftPath);
+  const dryRun = isDryRun();
+  if (!dryRun) {
+    mkdirSync(opts.draftsDir, { recursive: true });
+    mkdirSync(draftPath);
+  }
+  const owned = dryRun ? null : lstatSync(draftPath);
   try {
     let filePath: string;
+    let created: Draft;
     let template: TemplateReport;
     if (seed && useSeed) {
       // Skeleton from the store's project: its schema markers and settings, no
@@ -661,7 +672,7 @@ export function initDraft(opts: InitOptions): {
         nowMs,
         materialKeys: Object.keys(templateDoc.draft.materials ?? {}),
       });
-      mkdirSync(draftPath, { recursive: true });
+      created = draft as unknown as Draft;
       // The same file set the bundled template ships (both root mirrors), plus
       // the template-2.tmp mirror when the seed project keeps a readable one —
       // the >= 8.7 document the store's write path maintains from then on.
@@ -670,7 +681,7 @@ export function initDraft(opts: InitOptions): {
       const files = ["draft_content.json", "draft_info.json"];
       if (parseCandidate(resolve(seed.projectDir, "template-2.tmp")).parseable) files.push("template-2.tmp");
       const content = JSON.stringify(draft, null, 0);
-      for (const file of files) writeFileSync(resolve(draftPath, file), content, "utf-8");
+      if (!dryRun) for (const file of files) writeFileSync(resolve(draftPath, file), content, "utf-8");
       filePath = resolve(draftPath, files[0]);
       const warning = passedOverWarning(scan);
       if (warning) process.stderr.write(`WARNING: ${warning}\n`);
@@ -696,9 +707,9 @@ export function initDraft(opts: InitOptions): {
       // exactly the drift sync-timelines exists to repair (and what made
       // `register` refuse the CLI's own drafts, #111). An enveloped or binary
       // template-2.tmp is left as copied; the first timeline write reconciles it.
-      const stamped: string[] = [];
+      const stamped = new Map<string, Draft>();
       for (const file of TEMPLATE_TIMELINE_FILES) {
-        const fp = resolve(draftPath, file);
+        const fp = resolve(dryRun ? opts.templateDir : draftPath, file);
         if (!existsSync(fp)) continue;
         let parsed: Record<string, unknown>;
         try {
@@ -710,14 +721,18 @@ export function initDraft(opts: InitOptions): {
         if (opts.canvas) parsed.canvas_config = { ...opts.canvas };
         parsed.name = opts.name;
         parsed.id = draftId;
-        writeFileSync(fp, JSON.stringify(parsed, null, 0), "utf-8");
-        stamped.push(file);
+        if (!dryRun) writeFileSync(fp, JSON.stringify(parsed, null, 0), "utf-8");
+        stamped.set(file, parsed as unknown as Draft);
       }
       // Registered identity file: draft_content.json when the template ships it
       // (what `register` reads first, so its verification agrees with the sidecar
       // init writes), else draft_info.json, else whatever was stamped.
-      const identityFile = ["draft_content.json", "draft_info.json"].find((file) => stamped.includes(file));
-      filePath = resolve(draftPath, identityFile ?? stamped[0] ?? templateDoc.file);
+      const identityFile =
+        ["draft_content.json", "draft_info.json"].find((file) => stamped.has(file)) ??
+        [...stamped.keys()][0] ??
+        templateDoc.file;
+      filePath = resolve(draftPath, identityFile);
+      created = stamped.get(identityFile) ?? templateDoc.draft;
       template = {
         source: "path",
         path: resolve(opts.templateDir),
@@ -748,9 +763,16 @@ export function initDraft(opts: InitOptions): {
     } catch {
       registered = false;
     }
-    return { draftPath, filePath, registered, canvas: opts.canvas ? { ...opts.canvas } : null, template };
+    return {
+      draftPath,
+      filePath,
+      draft: created,
+      registered,
+      canvas: opts.canvas ? { ...opts.canvas } : null,
+      template,
+    };
   } catch (error) {
-    if (opts.cleanupOnError && existsSync(draftPath)) {
+    if (owned && opts.cleanupOnError && existsSync(draftPath)) {
       const current = lstatSync(draftPath);
       if (current.isDirectory() && current.dev === owned.dev && current.ino === owned.ino) {
         rmSync(draftPath, { recursive: true, force: true });
@@ -827,13 +849,14 @@ function findDraftStoreKey(obj: Record<string, unknown>): string | null {
  * Add the new draft to root_meta_info.json (creating the file if absent) and write
  * a per-folder draft_meta_info.json sidecar. Merges into the existing index — never
  * clobbers other drafts — and backs the index up to .bak before writing.
- * Returns true if the draft was registered in the root index.
+ * Returns true if the draft was registered in the root index, or would be: --dry-run
+ * writes nothing.
  */
 export function registerDraftInIndex(opts: RegisterOptions): boolean {
   // Per-folder sidecar (documented metadata file; CapCut reads it when opening).
   const metaPath = resolve(opts.draftPath, "draft_meta_info.json");
   if (!existsSync(metaPath)) {
-    writeFileSync(metaPath, JSON.stringify(buildDraftEntry(opts), null, 0), "utf-8");
+    if (!isDryRun()) writeFileSync(metaPath, JSON.stringify(buildDraftEntry(opts), null, 0), "utf-8");
   } else if (opts.durationUs !== undefined) {
     // A deferred compile has accumulated imported media in this sidecar.
     // Stamp its final identity/timing without discarding those registrations.
@@ -859,7 +882,7 @@ export function registerDraftInIndex(opts: RegisterOptions): boolean {
 
   if (!existsSync(indexPath)) {
     // No index yet (fresh CapCut / custom --drafts dir): create a minimal one.
-    writeAtomic(indexPath, JSON.stringify({ all_draft_store: [buildDraftEntry(opts)] }, null, 0));
+    if (!isDryRun()) writeAtomic(indexPath, JSON.stringify({ all_draft_store: [buildDraftEntry(opts)] }, null, 0));
     return true;
   }
 
@@ -883,6 +906,7 @@ export function registerDraftInIndex(opts: RegisterOptions): boolean {
       : buildDraftEntry(opts);
   filtered.push(entry);
   index[storeKey] = filtered;
+  if (isDryRun()) return true;
 
   // Back up the user's index (it lists ALL their projects) before overwriting.
   writeFileSync(`${indexPath}.bak`, raw, "utf-8");
@@ -2559,7 +2583,7 @@ export function saveTemplate(draft: Draft, segId: string, name: string, outPath:
     extra_materials: extras,
   };
 
-  writeFileSync(outPath, JSON.stringify(template, null, 2), "utf-8");
+  if (!isDryRun()) writeFileSync(outPath, JSON.stringify(template, null, 2), "utf-8");
   return template;
 }
 

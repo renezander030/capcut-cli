@@ -6,7 +6,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ### Fixed
 
-- `import-srt`, `quickstart --srt`, `detect-retakes --srt`, `compile` captions and `dub` read YouTube's automatic captions, as WebVTT and as the SRT that `yt-dlp --convert-subs srt` makes of them. These files put a blank line between a cue's timing and its text, and the whole file was refused with "Invalid WebVTT cue timing" or "Invalid SRT timestamp".
+- `batch` `shift-all` honors `from`, as `shift-all --from` does: only segments starting at or after that time move, and a boundary that crosses a segment or a shift that would overlap is refused. Before, `from` was ignored and every segment moved. Re-create saved `batch --plan` files that use `shift-all` with `from`, since their previews reflect the previous behavior.
 
 ## [0.39.3] - 2026-12-25
 

@@ -29,7 +29,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, resolve } from "node:path";
 import { parseJsonObject, stripBom } from "./bom.js";
-import { type Draft, writeAtomic } from "./draft.js";
+import { type Draft, isDryRun, writeAtomic } from "./draft.js";
 
 export type MetaMaterialKind = "video" | "photo" | "music";
 
@@ -238,7 +238,7 @@ function appendToImportedGroup(sidecar: Record<string, unknown>, entries: MetaMa
  * `register --materials` remains the repair.
  *
  * The write keeps register's discipline: a `.bak` of the sidecar as found,
- * then an atomic replace.
+ * then an atomic replace. --dry-run returns the same result and writes nothing.
  */
 export function registerMediumInSidecar(
   projectDir: string,
@@ -252,6 +252,7 @@ export function registerMediumInSidecar(
     if (entry.id !== "" && normalise(entry.path, projectDir) === wanted) return { entryId: entry.id, created: false };
   }
   const entry = buildMetaMaterialEntry(medium);
+  if (isDryRun()) return { entryId: entry.id, created: true };
   appendToImportedGroup(sidecar, [entry]);
   writeFileSync(`${sidecarPath}.bak`, readFileSync(sidecarPath, "utf-8"), "utf-8");
   writeAtomic(sidecarPath, JSON.stringify(sidecar, null, 0));

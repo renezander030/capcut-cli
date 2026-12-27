@@ -708,9 +708,9 @@ export function compileDraft(spec: CompileSpec, opts: CompileOptions): CompileRe
   });
   const { filePath } = init;
   if (init.template.warning) warnings.push(init.template.warning);
-  const owned = lstatSync(init.draftPath);
+  const owned = isDryRun() ? null : lstatSync(init.draftPath);
   try {
-    const { draft } = loadDraft(filePath);
+    const { draft } = owned ? loadDraft(filePath) : init;
     const canvas = resolveCanvas(spec);
     if (canvas) draft.canvas_config = canvas;
     if (spec.fps) draft.fps = spec.fps;
@@ -753,7 +753,7 @@ export function compileDraft(spec: CompileSpec, opts: CompileOptions): CompileRe
   } catch (error) {
     // Only remove the directory this call created. A replacement at the same
     // path belongs to another writer and must survive our failure.
-    if (existsSync(init.draftPath)) {
+    if (owned && existsSync(init.draftPath)) {
       const current = lstatSync(init.draftPath);
       if (current.isDirectory() && current.dev === owned.dev && current.ino === owned.ino) {
         rmSync(init.draftPath, { recursive: true, force: true });
