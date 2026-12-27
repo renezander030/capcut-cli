@@ -192,9 +192,9 @@ function clipForSegment(draft: Draft, segment: Segment, rate: number, toFrames: 
 /**
  * OpenTimelineIO import (`import-timeline`) — the inverse of `draftToOtio`.
  *
- * Reads the exact schema set the exporter emits (Timeline.1 / Stack.1 /
- * Track.1 / Clip.1 / Gap.1, ExternalReference / MissingReference,
- * LinearTimeWarp) into a flat plan the command applies through the same
+ * Reads the schema set the exporter emits (Timeline.1 / Stack.1 / Track.1 /
+ * Clip.1 / Gap.1, ExternalReference / MissingReference, LinearTimeWarp), plus
+ * Clip.2, into a flat plan the command applies through the same
  * factory functions `add-video` / `add-audio` use. Nested Timeline/Stack/Track
  * sequences are flattened into ordinary tracks with their offsets preserved.
  * Everything the CLI cannot represent — unknown track kinds, transitions,
@@ -295,6 +295,21 @@ function schemaOf(node: unknown): string {
   return "";
 }
 
+function isClip(schema: string): boolean {
+  return schema === "Clip.1" || schema === "Clip.2";
+}
+
+/**
+ * Clip.2, which OpenTimelineIO writes since 0.15, keeps its media references by
+ * key and names the active one. A key that names none gives undefined, like a
+ * Clip.1 without a media_reference.
+ */
+function mediaReferenceOf(clip: OtioObject): unknown {
+  if (schemaOf(clip) === "Clip.1") return clip.media_reference;
+  const references = clip.media_references as Record<string, unknown> | null | undefined;
+  return references?.[String(clip.active_media_reference_key)];
+}
+
 function usFromRationalTime(rt: unknown, fallbackRate: number, where: string): number {
   if (schemaOf(rt) !== "RationalTime.1") {
     throw new Error(`import-timeline: ${where} is not a RationalTime.1`);
@@ -337,7 +352,11 @@ function clipPlan(
   const fallbackName = typeof node.name === "string" && node.name ? node.name : "clip";
 
   if (node.source_range === null || node.source_range === undefined) {
-    skipped.push({ track: trackLabel, type: "Clip.1", reason: `clip "${fallbackName}" has no source_range — skipped` });
+    skipped.push({
+      track: trackLabel,
+      type: schemaOf(node),
+      reason: `clip "${fallbackName}" has no source_range — skipped`,
+    });
     return null;
   }
   const source = timeRangeUs(node.source_range, rate, `clip "${fallbackName}" source_range`);
@@ -365,7 +384,7 @@ function clipPlan(
   let mediaPath: string | null = null;
   let mediaName = "";
   let mediaDurationUs = 0;
-  const ref = node.media_reference;
+  const ref = mediaReferenceOf(node);
   const refSchema = schemaOf(ref);
   if (refSchema === "ExternalReference.1") {
     const r = ref as { target_url?: unknown; name?: unknown; available_range?: unknown };
@@ -473,7 +492,7 @@ export function otioToImportPlan(doc: unknown, options: { mediaDir?: string } = 
     const node = value as OtioObject;
     const schema = schemaOf(node);
     if (schema === "Gap.1") return timeRangeUs(node.source_range, rate, "nested gap source_range").durationUs;
-    if (schema === "Clip.1") {
+    if (isClip(schema)) {
       const source = timeRangeUs(node.source_range, rate, "nested clip source_range").durationUs;
       if (!mediaDurations) return source;
       const warp = (Array.isArray(node.effects) ? node.effects : []).find(
@@ -602,7 +621,7 @@ export function otioToImportPlan(doc: unknown, options: { mediaDir?: string } = 
         plan.gaps++;
         continue;
       }
-      if (itemSchema === "Clip.1") {
+      if (isClip(itemSchema)) {
         const clip = clipPlan(item as OtioObject, rate, label, skipped, mediaDurations);
         if (!clip) continue;
         if (clip.mediaPath !== null) clip.mediaPath = resolveOtioMediaPath(clip.mediaPath, options.mediaDir);

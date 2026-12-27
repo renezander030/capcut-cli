@@ -964,7 +964,8 @@ Subtitles (Phase 3):
              track. Default "skip" keeps today's output byte-identical.
   import-timeline <file.otio> (--out <new-project> | --into <project>)
              The inverse of export-timeline: read OpenTimelineIO JSON (the
-             schema set export-timeline emits) and build the cut as a draft.
+             schema set export-timeline emits, and the newer Clip.2) and
+             build the cut as a draft.
              Clips become video/audio segments with their source ranges, gaps
              become timeline offsets, LinearTimeWarp becomes segment speed.
              Timeline markers that export-timeline --captions markers wrote
