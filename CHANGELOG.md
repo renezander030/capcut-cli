@@ -4,16 +4,20 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.39.4] - 2026-12-27
+
+The dry-run, `concat` and `batch` fixes were reported, reproduced and written by [@adityabhatkar23](https://github.com/adityabhatkar23). The retimed clips fix is by [@agerescue](https://github.com/agerescue) and the YouTube captions fix by [@Claniel](https://github.com/Claniel). The cut-off piped output was reported by [@evan340](https://github.com/evan340).
+
 ### Fixed
 
-- Output through a pipe arrives whole. Commands that end with an exit code, such as `describe`, `lint` and `doctor`, stopped before a slow reader had taken everything, so `capcut describe | jq` could get JSON cut off at 64 KB. Reported by [@evan340](https://github.com/evan340).
-- `tts --dry-run` no longer runs the TTS command or writes to the project. It checks the arguments and reports the planned file, spoken text and timing with `executed: false`; what only the audio can tell, such as an omitted duration, is `null`.
-- `--dry-run` leaves the disk alone in more commands. `init`, `quickstart`, `compile` (also with `--data`) and `import-timeline --out` neither create nor register a draft, so the real run is not refused afterwards. `cut`, `concat`, `save-template`, `export-ass` and `export-timeline` leave the `--out` file alone. `add-video`, `add-audio` and `import-timeline --into` copy and register no local media.
-- `concat` keeps the second draft's parallel tracks apart when they share a type and name, as CapCut's unnamed tracks do: they extend the first draft's matching tracks one to one, in layer order, and the rest are appended. Before, they all landed on the first matching track, where their clips overlapped.
-- `concat` keeps the second draft's text in CapCut 8.9+ template captions when both drafts share material ids, as copies of one project do. Before, those captions showed the first draft's text, and a later `prune` deleted their own.
-- `batch` `shift-all` honors `from`, as `shift-all --from` does: only segments starting at or after that time move, and a boundary that crosses a segment or a shift that would overlap is refused. Before, `from` was ignored and every segment moved. Re-create saved `batch --plan` files that use `shift-all` with `from`, since their previews reflect the previous behavior.
-- `export-timeline` writes a sped-up or slowed clip with its length on the timeline, as OpenTimelineIO defines it, and `import-timeline` reads it that way. A 1s clip at 2x was exported as 2s long, so every later clip on the track moved in other editors, and a retimed clip from another editor came in with the wrong length. Files exported by earlier versions still import as before.
-- `import-srt`, `quickstart --srt`, `detect-retakes --srt`, `compile` captions and `dub` read YouTube's automatic captions, as WebVTT and as the SRT that `yt-dlp --convert-subs srt` makes of them. These files put a blank line between a cue's timing and its text, and the whole file was refused with "Invalid WebVTT cue timing" or "Invalid SRT timestamp".
+- Output through a pipe arrives whole. Commands that end with an exit code, such as `describe`, `lint` and `doctor`, stopped before a slow reader had taken everything, so `capcut describe | jq` could get JSON cut off at 64 KB (#205).
+- `tts --dry-run` no longer runs the TTS command or writes to the project. It checks the arguments and reports the planned file, spoken text and timing with `executed: false`; what only the audio can tell, such as an omitted duration, is `null` (#243, #244).
+- `--dry-run` leaves the disk alone in more commands. `init`, `quickstart`, `compile` (also with `--data`) and `import-timeline --out` neither create nor register a draft, so the real run is not refused afterwards. `cut`, `concat`, `save-template`, `export-ass` and `export-timeline` leave the `--out` file alone. `add-video`, `add-audio` and `import-timeline --into` copy and register no local media (#241, #242).
+- `concat` keeps the second draft's parallel tracks apart when they share a type and name, as CapCut's unnamed tracks do: they extend the first draft's matching tracks one to one, in layer order, and the rest are appended. Before, they all landed on the first matching track, where their clips overlapped (#239, #240).
+- `concat` keeps the second draft's text in CapCut 8.9+ template captions when both drafts share material ids, as copies of one project do. Before, those captions showed the first draft's text, and a later `prune` deleted their own (#237, #238).
+- `batch` `shift-all` honors `from`, as `shift-all --from` does: only segments starting at or after that time move, and a boundary that crosses a segment or a shift that would overlap is refused. Before, `from` was ignored and every segment moved. Re-create saved `batch --plan` files that use `shift-all` with `from`, since their previews reflect the previous behavior (#235, #236).
+- `export-timeline` writes a sped-up or slowed clip with its length on the timeline, as OpenTimelineIO defines it, and `import-timeline` reads it that way. A 1s clip at 2x was exported as 2s long, so every later clip on the track moved in other editors, and a retimed clip from another editor came in with the wrong length. Files exported by earlier versions still import as before (#232).
+- `import-srt`, `quickstart --srt`, `detect-retakes --srt`, `compile` captions and `dub` read YouTube's automatic captions, as WebVTT and as the SRT that `yt-dlp --convert-subs srt` makes of them. These files put a blank line between a cue's timing and its text, and the whole file was refused with "Invalid WebVTT cue timing" or "Invalid SRT timestamp" (#233).
 
 ## [0.39.3] - 2026-12-25
 
