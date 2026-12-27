@@ -6085,6 +6085,17 @@ async function cmdConcat(positional: string[], flags: Flags): Promise<void> {
       s.target_timerange = { ...s.target_timerange, start: s.target_timerange.start + offset };
     }
   }
+  // CapCut 8.9+ caption templates reference their texts from the material itself.
+  const templates = b.materials.text_templates;
+  if (Array.isArray(templates)) {
+    for (const template of templates) {
+      if (!Array.isArray(template?.text_info_resources)) continue;
+      for (const resource of template.text_info_resources) {
+        const fresh = matRemap.get(resource?.text_material_id);
+        if (fresh) resource.text_material_id = fresh;
+      }
+    }
+  }
   // 3. Merge B materials into A.
   for (const [type, arr] of Object.entries(b.materials)) {
     if (!Array.isArray(arr)) continue;
