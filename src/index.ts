@@ -2306,7 +2306,7 @@ async function cmdExportTimeline(draft: Draft, flags: Flags): Promise<void> {
   const { doc, stats } = draftToOtio(draft, { captions });
   const serialized = `${JSON.stringify(doc, null, 2)}\n`;
   if (flags.out) {
-    writeFileSync(flags.out, serialized, "utf-8");
+    if (!isDryRun()) writeFileSync(flags.out, serialized, "utf-8");
     out(
       {
         ok: true,
@@ -2452,7 +2452,7 @@ async function cmdImportTimeline(positional: string[], flags: Flags): Promise<vo
       seed: resolved.seed,
     });
     template = created.template;
-    ({ draft, filePath } = loadDraft(created.filePath));
+    ({ draft, filePath } = isDryRun() ? created : loadDraft(created.filePath));
     draftPath = created.draftPath;
     // Display name from the timeline, fps from the document's rate, so a
     // re-export converts at the same frame rate.
@@ -2620,7 +2620,7 @@ async function cmdExportAss(draft: Draft, flags: Flags): Promise<void> {
     events,
   });
   if (flags.out) {
-    writeFileSync(flags.out, rendered, "utf-8");
+    if (!isDryRun()) writeFileSync(flags.out, rendered, "utf-8");
     out(
       { ok: true, out: flags.out, events: events.length, styles: styles.length || 1, karaoke: Boolean(flags.karaoke) },
       flags,
@@ -3655,7 +3655,7 @@ async function cmdCut(draft: Draft, _filePath: string, positional: string[], fla
   const result = cutProject(draft, opts);
   // Write to new file (not in-place)
   const indent = 0;
-  writeFileSync(flags.out, JSON.stringify(draft, null, indent), "utf-8");
+  if (!isDryRun()) writeFileSync(flags.out, JSON.stringify(draft, null, indent), "utf-8");
   out({ ok: true, kept: result.kept, removed: result.removed, duration_us: end - start, out: flags.out }, flags);
 }
 
@@ -6122,7 +6122,7 @@ async function cmdConcat(positional: string[], flags: Flags): Promise<void> {
   a.duration = offset + (b.duration || 0);
 
   if (flags.out) {
-    writeFileSync(flags.out, JSON.stringify(a, null, 2), "utf-8");
+    if (!isDryRun()) writeFileSync(flags.out, JSON.stringify(a, null, 2), "utf-8");
     out({ ok: true, out: flags.out, duration_us: a.duration, remapped_ids: matRemap.size }, flags);
   } else {
     saveDraft(aFile, a);
@@ -6197,7 +6197,7 @@ async function cmdCompile(positional: string[], flags: Flags): Promise<void> {
   if (!flags.quiet) {
     const seeded = describeTemplate(result.template);
     if (seeded) process.stderr.write(`${seeded}\n`);
-    process.stderr.write(`Compiled: ${result.draft_path}\n`);
+    process.stderr.write(isDryRun() ? "Dry run — nothing was written.\n" : `Compiled: ${result.draft_path}\n`);
   }
 }
 
@@ -6296,7 +6296,7 @@ async function cmdCompileData(specPath: string, flags: Flags): Promise<void> {
         seed,
       });
       results.push({ row: plan.row, ok: true, name: result.name, draft_path: result.draft_path });
-      if (!flags.quiet) process.stderr.write(`Compiled: ${result.draft_path}\n`);
+      if (!flags.quiet && !isDryRun()) process.stderr.write(`Compiled: ${result.draft_path}\n`);
     } catch (e) {
       // Post-pre-flight build failures are the race class (media vanished
       // mid-run). Earlier rows are already on disk — a filesystem build has
@@ -6312,6 +6312,7 @@ async function cmdCompileData(specPath: string, flags: Flags): Promise<void> {
   }
 
   out(results, flags);
+  if (isDryRun() && !flags.quiet) process.stderr.write("Dry run — nothing was written.\n");
   if (failed > 0) process.exit(1);
 }
 
@@ -6852,15 +6853,15 @@ async function main(): Promise<void> {
       flags,
     );
     if (!flags.quiet) {
-      process.stderr.write(`Created: ${result.draftPath}\n`);
+      process.stderr.write(isDryRun() ? "Dry run — nothing was written.\n" : `Created: ${result.draftPath}\n`);
       const seeded = describeTemplate(result.template);
       if (seeded) process.stderr.write(`${seeded}\n`);
       if (result.canvas) {
         process.stderr.write(`Canvas: ${result.canvas.width}x${result.canvas.height} (${result.canvas.ratio})\n`);
       }
-      if (result.registered) {
+      if (result.registered && !isDryRun()) {
         process.stderr.write(`Registered in CapCut's project list — restart CapCut to see it.\n`);
-      } else {
+      } else if (!result.registered) {
         process.stderr.write(`Note: could not update root_meta_info.json, so CapCut may not list this draft.\n`);
       }
     }
