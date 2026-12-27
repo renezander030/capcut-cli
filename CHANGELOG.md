@@ -6,8 +6,6 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ### Fixed
 
-- `concat` keeps the second draft's parallel tracks apart when they share a type and name, as CapCut's unnamed tracks do: they extend the first draft's matching tracks one to one, in layer order, and the rest are appended. Before, they all landed on the first matching track, where their clips overlapped.
-- `concat` keeps the second draft's text in CapCut 8.9+ template captions when both drafts share material ids, as copies of one project do. Before, those captions showed the first draft's text, and a later `prune` deleted their own.
 - `batch` `shift-all` honors `from`, as `shift-all --from` does: only segments starting at or after that time move, and a boundary that crosses a segment or a shift that would overlap is refused. Before, `from` was ignored and every segment moved. Re-create saved `batch --plan` files that use `shift-all` with `from`, since their previews reflect the previous behavior.
 
 ## [0.39.3] - 2026-12-25
