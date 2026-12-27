@@ -62,7 +62,8 @@ describe("portable distribution", {
     assert.equal(result.status, 0, result.stderr);
     extracted = join(root, `capcut-cli-v${receipt.version}-${target}`);
   });
-  after(() => rmSync(root, { recursive: true, force: true }));
+  // Windows can hold on to a program that has just run, so removing it needs a few tries.
+  after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   function invoke(command, args) {
     // a .cmd launcher runs through cmd.exe, as a user's double click or prompt does; /s /c keeps the quoted path whole
     const [file, argv, extra] = windows

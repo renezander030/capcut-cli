@@ -57,7 +57,8 @@ describe("Windows portable archive (win-x64)", {
     receipt = buildPortable({ outDir: join(root, "out"), nodeRoot: windowsNode, target: "win-x64", nodeVersion });
     files = readZip(readFileSync(receipt.archive));
   });
-  after(() => rmSync(root, { recursive: true, force: true }));
+  // Windows can hold on to a program that has just run, so removing it needs a few tries.
+  after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
   it("is a zip named for win-x64 with a sha256 file that matches it", () => {
     const name = `capcut-cli-v${receipt.version}-win-x64`;

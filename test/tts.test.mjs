@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { buildTtsArgv, collisionSafeOutPath, splitCommandTemplate } from "../dist/tts.js";
+import { buildTtsArgv, collisionSafeOutPath, splitCommandTemplate, synthesizeSpeech } from "../dist/tts.js";
 import { spawnCli } from "./helpers/spawn-cli.mjs";
 import { tmpDraft } from "./helpers/tmp-draft.mjs";
 
@@ -301,5 +301,31 @@ describe("capcut tts — fake-TTS shell-out (no real TTS in CI)", () => {
     assert.notEqual(empty.status, 0);
     assert.match(empty.stderr, /wrote no audio/);
     assert.ok(!existsSync(join(fix.dir, "assets", "audio", "voiceover.wav")), "empty output must be cleaned up");
+  });
+});
+
+describe("a TTS command that ends without reading its stdin", { skip: isWindows }, () => {
+  // More than a pipe holds, so the write fails every time and not only when the command is quick.
+  const text = "x".repeat(500_000);
+  function engine(t, body) {
+    const dir = mkdtempSync(join(tmpdir(), "capcut-tts-unread-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const script = join(dir, "engine");
+    writeFileSync(script, `#!/bin/sh\n${body}\n`);
+    chmodSync(script, 0o755);
+    return { template: `${script} {out}`, out: join(dir, "voice.wav") };
+  }
+
+  it("succeeds when it exits 0 and wrote its audio", (t) => {
+    const { template, out } = engine(t, 'printf audio > "$1"');
+    assert.deepEqual(synthesizeSpeech(text, template, out), { outPath: out, bytes: 5, delivery: "stdin" });
+  });
+
+  it("still fails on its exit code, and on missing audio", (t) => {
+    const failing = engine(t, 'printf audio > "$1"; exit 3');
+    assert.throws(() => synthesizeSpeech(text, failing.template, failing.out), /TTS command failed \(exited 3\)/);
+    assert.equal(existsSync(failing.out), false);
+    const silent = engine(t, "exit 0");
+    assert.throws(() => synthesizeSpeech(text, silent.template, silent.out), /wrote no audio/);
   });
 });
