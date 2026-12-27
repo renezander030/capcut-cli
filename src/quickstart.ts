@@ -6,13 +6,15 @@
 // the missing utility was first-run friction, not another feature.
 
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import { readSubtitleCues } from "./bom.js";
 import { setTextRanges } from "./decorators.js";
-import { loadDraft, saveDraft } from "./draft.js";
+import { isDryRun, loadDraft, saveDraft } from "./draft.js";
 import { addAudio, addText, addVideo, type CanvasConfig, initDraft, type TemplateReport } from "./factory.js";
 import { lintDraft, summarize } from "./lint.js";
 import { probeMedia } from "./probe.js";
 import { diagnoseDraftStore } from "./store.js";
+import { atLeast } from "./version.js";
 
 // Fallback when ffprobe is unavailable or the input has no readable duration.
 // A first draft only needs to be *editable*; the user trims to taste in CapCut.
@@ -103,20 +105,23 @@ export function runQuickstart(opts: QuickstartOptions): QuickstartResult {
       ? ` Skeleton seeded from the store's CapCut ${init.template.app_version} project (${init.template.path}).`
       : "";
   const templateNote = seedNote + (init.template.warning ? ` ${init.template.warning}` : "");
+  const dryRun = isDryRun();
+  const created = dryRun ? "Draft would be created" : "Draft created";
   steps.push({
     step: "create",
     ok: true,
     detail:
       (init.registered
-        ? "Draft created and registered in CapCut's project index."
-        : "Draft created (could not update root_meta_info.json — may not be listed).") +
+        ? `${created} and registered in CapCut's project index.`
+        : `${created} (could not update root_meta_info.json — may not be listed).`) +
       canvasNote +
       templateNote,
   });
 
-  const { draft, filePath } = loadDraft(init.draftPath);
+  const { draft, filePath } = dryRun ? init : loadDraft(init.draftPath);
 
   const added = { video: false, audio: false, captions: 0 };
+  const inputs = new Map<string, string>();
 
   if (opts.video) {
     const probe = probeMedia(opts.video, opts.ffprobeCmd ?? "ffprobe");
@@ -129,6 +134,7 @@ export function runQuickstart(opts: QuickstartOptions): QuickstartResult {
       height: probe?.height ?? DEFAULT_HEIGHT,
     });
     added.video = true;
+    inputs.set(video.materialId, opts.video);
     steps.push({
       step: "add-video",
       ok: true,
@@ -144,6 +150,7 @@ export function runQuickstart(opts: QuickstartOptions): QuickstartResult {
     const duration = probedDuration(opts.audio, opts.ffprobeCmd);
     const audio = addAudio(draft, filePath, { path: opts.audio, start: 0, duration });
     added.audio = true;
+    inputs.set(audio.materialId, opts.audio);
     steps.push({
       step: "add-audio",
       ok: true,
@@ -164,6 +171,11 @@ export function runQuickstart(opts: QuickstartOptions): QuickstartResult {
 
   saveDraft(filePath, draft);
 
+  if (dryRun) {
+    // Lint opens the media, and a dry run copied none: check the input files.
+    for (const material of [...(draft.materials.videos ?? []), ...(draft.materials.audios ?? [])])
+      material.path = inputs.get(material.id) ?? material.path;
+  }
   const issues = lintDraft(draft);
   const lint = summarize(issues);
   steps.push({
@@ -173,9 +185,14 @@ export function runQuickstart(opts: QuickstartOptions): QuickstartResult {
       lint.errors === 0 ? `Clean (${lint.warnings} warning(s)).` : `${lint.errors} error(s) — see \`capcut lint\`.`,
   });
 
-  const store = diagnoseDraftStore(init.draftPath);
+  const version = draft.platform?.app_version ?? null;
+  const store = dryRun
+    ? { canonical: basename(filePath), version, modern_storage: atLeast(version, "8.7"), next_actions: [] }
+    : diagnoseDraftStore(init.draftPath);
 
-  const open_hint = buildOpenHint(opts.name, init.draftPath, init.registered, store.modern_storage, store.next_actions);
+  const open_hint = dryRun
+    ? [`Dry run — nothing was written. Run again without --dry-run to create ${init.draftPath}.`]
+    : buildOpenHint(opts.name, init.draftPath, init.registered, store.modern_storage, store.next_actions);
 
   return {
     ok: lint.errors === 0,
