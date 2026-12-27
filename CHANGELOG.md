@@ -6,6 +6,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ### Fixed
 
+- Output through a pipe arrives whole. Commands that end with an exit code, such as `describe`, `lint` and `doctor`, stopped before a slow reader had taken everything, so `capcut describe | jq` could get JSON cut off at 64 KB. Reported by [@evan340](https://github.com/evan340).
 - `tts --dry-run` no longer runs the TTS command or writes to the project. It checks the arguments and reports the planned file, spoken text and timing with `executed: false`; what only the audio can tell, such as an omitted duration, is `null`.
 - `--dry-run` leaves the disk alone in more commands. `init`, `quickstart`, `compile` (also with `--data`) and `import-timeline --out` neither create nor register a draft, so the real run is not refused afterwards. `cut`, `concat`, `save-template`, `export-ass` and `export-timeline` leave the `--out` file alone. `add-video`, `add-audio` and `import-timeline --into` copy and register no local media.
 - `concat` keeps the second draft's parallel tracks apart when they share a type and name, as CapCut's unnamed tracks do: they extend the first draft's matching tracks one to one, in layer order, and the rest are appended. Before, they all landed on the first matching track, where their clips overlapped.
