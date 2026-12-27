@@ -6103,11 +6103,21 @@ async function cmdConcat(positional: string[], flags: Flags): Promise<void> {
     if (Array.isArray(dest)) dest.push(...arr);
     else (a.materials as Record<string, unknown[]>)[type] = [...arr];
   }
-  // 4. Merge B tracks into A: same type+name extends; otherwise appended.
+  // 4. Merge B tracks into A: same type+name extends; otherwise appended. Names repeat (CapCut leaves them empty), so
+  // each A track takes one B track, in layer order: two B tracks on one would overlap.
+  const unmatched = [...a.tracks];
   for (const bt of b.tracks) {
-    const match = a.tracks.find((at) => at.type === bt.type && at.name === bt.name);
-    if (match) match.segments.push(...bt.segments);
-    else a.tracks.push(bt);
+    const index = unmatched.findIndex((at) => at.type === bt.type && at.name === bt.name);
+    const target = index === -1 ? bt : unmatched.splice(index, 1)[0];
+    const targetId = target === bt && a.tracks.some((at) => at.id === bt.id) ? uuid() : target.id;
+    // Segments the CLI wrote name their track in raw_segment_id.
+    for (const s of bt.segments) if (s.raw_segment_id && s.raw_segment_id === bt.id) s.raw_segment_id = targetId;
+    if (target === bt) {
+      bt.id = targetId;
+      a.tracks.push(bt);
+    } else {
+      target.segments.push(...bt.segments);
+    }
   }
   a.duration = offset + (b.duration || 0);
 
