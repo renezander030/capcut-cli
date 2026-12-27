@@ -116,8 +116,10 @@ export function synthesizeSpeech(text: string, template: string, outPath: string
   if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
     fail(`TTS command not found: '${cmd}'. Install it or point --tts-cmd at an existing binary.`);
   }
-  if (r.error || r.status !== 0) {
-    fail(`TTS command failed (${r.error?.message ?? `exited ${r.status}`}): ${cmd} ${args.join(" ")}`);
+  // EPIPE only says the command ended without reading all of its stdin: its exit code and its file decide.
+  const error = (r.error as NodeJS.ErrnoException | undefined)?.code === "EPIPE" ? undefined : r.error;
+  if (error || r.status !== 0) {
+    fail(`TTS command failed (${error?.message ?? `exited ${r.status}`}): ${cmd} ${args.join(" ")}`);
   }
   if (!existsSync(outPath) || statSync(outPath).size === 0) {
     fail(

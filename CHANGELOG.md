@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tts` and `dub` accept a TTS command that exits 0 and writes its audio without reading all of its stdin. It was refused with "TTS command failed (... EPIPE)", now and then for short texts on macOS and always for long ones.
+
 ## [0.39.4] - 2026-12-27
 
 The dry-run, `concat` and `batch` fixes were reported, reproduced and written by [@adityabhatkar23](https://github.com/adityabhatkar23). The retimed clips fix is by [@agerescue](https://github.com/agerescue) and the YouTube captions fix by [@Claniel](https://github.com/Claniel). The cut-off piped output was reported by [@evan340](https://github.com/evan340).
