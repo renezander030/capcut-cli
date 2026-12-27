@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { isDryRun } from "./draft.js";
 
 /**
  * Synthesize a voiceover through a user-provided local TTS command.
@@ -83,11 +84,11 @@ export function ttsTextWouldBeOption(template: string, text: string): boolean {
 
 /**
  * First free `<stem><ext>`, `<stem>-2<ext>`, ... path in `dir` (created if
- * needed). Numbering instead of overwriting: an earlier voiceover may still be
+ * needed, except under --dry-run). Numbering instead of overwriting: an earlier voiceover may still be
  * referenced by a segment in the draft.
  */
 export function collisionSafeOutPath(dir: string, stem = "voiceover", ext = ".wav"): string {
-  mkdirSync(dir, { recursive: true });
+  if (!isDryRun()) mkdirSync(dir, { recursive: true });
   let candidate = resolve(dir, `${stem}${ext}`);
   for (let n = 2; existsSync(candidate); n++) candidate = resolve(dir, `${stem}-${n}${ext}`);
   return candidate;
