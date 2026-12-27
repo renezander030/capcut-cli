@@ -6,7 +6,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ### Fixed
 
-- `export-timeline` writes a sped-up or slowed clip with its length on the timeline, as OpenTimelineIO defines it, and `import-timeline` reads it that way. A 1s clip at 2x was exported as 2s long, so every later clip on the track moved in other editors, and a retimed clip from another editor came in with the wrong length. Files exported by earlier versions still import as before.
+- `batch` `shift-all` honors `from`, as `shift-all --from` does: only segments starting at or after that time move, and a boundary that crosses a segment or a shift that would overlap is refused. Before, `from` was ignored and every segment moved. Re-create saved `batch --plan` files that use `shift-all` with `from`, since their previews reflect the previous behavior.
 
 ## [0.39.3] - 2026-12-25
 
