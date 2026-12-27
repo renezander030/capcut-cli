@@ -120,7 +120,7 @@ describe("import-timeline (OTIO)", () => {
         // Gap consumed as a timeline offset: second clip starts after 1s clip + 1s gap.
         const fast = video.clips[1];
         assert.equal(fast.targetStartUs, 2_000_000);
-        // speed = time_scalar; timeline duration = source duration / time_scalar.
+        // speed = time_scalar; media played = timeline duration * time_scalar.
         assert.equal(fast.speed, 2);
         assert.equal(fast.sourceStartUs, 500_000);
         assert.equal(fast.sourceDurationUs, 2_000_000);

@@ -111,7 +111,7 @@ describe("export-timeline (OTIO)", () => {
       assert.equal(fast.effects[0].OTIO_SCHEMA, "LinearTimeWarp.1");
       assert.equal(fast.effects[0].time_scalar, 2);
       assert.equal(fast.source_range.start_time.value, 15, "0.5s source offset = 15 frames");
-      assert.equal(fast.source_range.duration.value, 60, "2s of source media = 60 frames");
+      assert.equal(fast.source_range.duration.value, 30, "1s on the timeline = 30 frames; the warp plays 2s of media");
       assert.equal(fast.media_reference.OTIO_SCHEMA, "MissingReference.1", "empty path must not fake a file");
     });
 

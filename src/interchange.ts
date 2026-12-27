@@ -26,9 +26,11 @@ import { framesFor } from "./time.js";
  *   and `import-timeline` can rebuild the text track from them. Sticker /
  *   effect / filter tracks have no portable equivalent and are skipped.
  *   Every skip is reported, never silent.
- * - `speed` maps to a LinearTimeWarp effect (time_scalar = speed), matching
- *   OTIO semantics: timeline duration = source_range.duration / time_scalar,
- *   which is exactly CapCut's source/target timerange relationship.
+ * - `speed` maps to a LinearTimeWarp effect (time_scalar = speed). In OTIO the
+ *   effect does not change the clip's length: source_range.duration is the
+ *   length on the timeline, and the clip plays duration * time_scalar of media.
+ *   So source_range takes its start from CapCut's source_timerange and its
+ *   duration from target_timerange.
  * - Times are converted from CapCut microseconds to frames at the draft fps
  *   (default 30); media is assumed to share the timeline rate — the draft
  *   does not store per-file rates, and readers re-probe the media anyway.
@@ -61,6 +63,15 @@ export interface OtioExportOptions {
   /** How text/caption tracks travel: dropped with a note (default) or as Stack markers. */
   captions?: "skip" | "markers";
 }
+
+const EXPORTED_BY = "capcut-cli export-timeline";
+
+/**
+ * Written as metadata.capcut.clip_duration. Exports without it come from
+ * versions that stored the length of media played instead of the length on the
+ * timeline, and `import-timeline` still reads those by their own rule.
+ */
+const TIMELINE_CLIP_DURATION = "timeline";
 
 /** The marker colour every caption marker carries — one colour, so an NLE user can filter them. */
 export const CAPTION_MARKER_COLOR = "YELLOW";
@@ -172,7 +183,7 @@ function clipForSegment(draft: Draft, segment: Segment, rate: number, toFrames: 
     name: media?.name ?? segment.material_id,
     source_range: timeRange(
       toFrames(segment.source_timerange.start),
-      toFrames(segment.source_timerange.duration),
+      toFrames(segment.target_timerange.duration),
       rate,
     ),
   };
@@ -190,11 +201,11 @@ function clipForSegment(draft: Draft, segment: Segment, rate: number, toFrames: 
  * other effects, generator references, markers, a non-zero global start — is REPORTED in
  * `skipped`, never silently dropped (the export-timeline house rule).
  *
- * Speed inverts the exporter's documented LinearTimeWarp relationship
- * (timeline duration = source_range.duration / time_scalar): speed =
- * time_scalar, and the clip's timeline duration is recomputed from its source
- * duration. Times convert from frames back to CapCut microseconds at each
- * RationalTime's own rate (falling back to the timeline rate).
+ * Speed inverts the exporter's documented LinearTimeWarp relationship: speed =
+ * time_scalar, the clip's timeline duration is its source_range.duration, and
+ * the media it plays is that duration * time_scalar. Times convert from frames
+ * back to CapCut microseconds at each RationalTime's own rate (falling back to
+ * the timeline rate).
  */
 
 export interface ImportClipPlan {
@@ -309,7 +320,19 @@ function timeRangeUs(range: unknown, fallbackRate: number, where: string): { sta
 
 const IMPORTABLE_TRACK_KINDS: Record<string, "video" | "audio"> = { Video: "video", Audio: "audio" };
 
-function clipPlan(node: OtioObject, rate: number, trackLabel: string, skipped: OtioSkip[]): ImportClipPlan | null {
+/** Whether `timeline` is an export from before clip durations were timeline durations. */
+function hasMediaClipDurations(timeline: OtioObject): boolean {
+  const meta = (timeline.metadata as { capcut?: Record<string, unknown> } | undefined)?.capcut;
+  return meta?.exported_by === EXPORTED_BY && meta.clip_duration !== TIMELINE_CLIP_DURATION;
+}
+
+function clipPlan(
+  node: OtioObject,
+  rate: number,
+  trackLabel: string,
+  skipped: OtioSkip[],
+  mediaDurations: boolean,
+): ImportClipPlan | null {
   const meta = (node.metadata as { capcut?: Record<string, unknown> } | undefined)?.capcut;
   const fallbackName = typeof node.name === "string" && node.name ? node.name : "clip";
 
@@ -320,7 +343,7 @@ function clipPlan(node: OtioObject, rate: number, trackLabel: string, skipped: O
   const source = timeRangeUs(node.source_range, rate, `clip "${fallbackName}" source_range`);
 
   // Speed: invert the exporter's LinearTimeWarp contract (time_scalar = speed;
-  // timeline duration = source duration / time_scalar). Only the first valid
+  // media played = timeline duration * time_scalar). Only the first valid
   // LinearTimeWarp counts; everything else on the effects list is reported.
   let speed = 1;
   let sawTimeWarp = false;
@@ -373,9 +396,9 @@ function clipPlan(node: OtioObject, rate: number, trackLabel: string, skipped: O
   return {
     name: (typeof node.name === "string" && node.name) || mediaName || "clip",
     targetStartUs: 0, // stamped by the track walk
-    targetDurationUs: Math.round(source.durationUs / speed),
+    targetDurationUs: mediaDurations ? Math.round(source.durationUs / speed) : source.durationUs,
     sourceStartUs: source.startUs,
-    sourceDurationUs: source.durationUs,
+    sourceDurationUs: mediaDurations ? source.durationUs : Math.round(source.durationUs * speed),
     speed,
     volume: metaVolume,
     mediaPath,
@@ -406,6 +429,7 @@ export function otioToImportPlan(doc: unknown, options: { mediaDir?: string } = 
   }
   const timeline = doc as OtioObject;
   const skipped: OtioSkip[] = [];
+  const mediaDurations = hasMediaClipDurations(timeline);
 
   const globalStart = timeline.global_start_time as { rate?: unknown; value?: unknown } | null | undefined;
   const rate =
@@ -451,6 +475,7 @@ export function otioToImportPlan(doc: unknown, options: { mediaDir?: string } = 
     if (schema === "Gap.1") return timeRangeUs(node.source_range, rate, "nested gap source_range").durationUs;
     if (schema === "Clip.1") {
       const source = timeRangeUs(node.source_range, rate, "nested clip source_range").durationUs;
+      if (!mediaDurations) return source;
       const warp = (Array.isArray(node.effects) ? node.effects : []).find(
         (effect) =>
           schemaOf(effect) === "LinearTimeWarp.1" &&
@@ -578,7 +603,7 @@ export function otioToImportPlan(doc: unknown, options: { mediaDir?: string } = 
         continue;
       }
       if (itemSchema === "Clip.1") {
-        const clip = clipPlan(item as OtioObject, rate, label, skipped);
+        const clip = clipPlan(item as OtioObject, rate, label, skipped, mediaDurations);
         if (!clip) continue;
         if (clip.mediaPath !== null) clip.mediaPath = resolveOtioMediaPath(clip.mediaPath, options.mediaDir);
         clip.targetStartUs = cursorUs;
@@ -701,7 +726,8 @@ export function draftToOtio(draft: Draft, options: OtioExportOptions = {}): { do
       capcut: {
         draft_id: draft.id,
         duration_us: draft.duration,
-        exported_by: "capcut-cli export-timeline",
+        exported_by: EXPORTED_BY,
+        clip_duration: TIMELINE_CLIP_DURATION,
       },
     },
     name: draft.name || "capcut draft",
