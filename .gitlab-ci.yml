@@ -1,4 +1,6 @@
-# Every merge request runs the tests
+# The same checks as .github/workflows/ci.yml, so what GitHub refuses fails here first.
+# A step added there is added here. Not here: the platform and Python jobs on Windows, macOS and
+# ARM, which have no machine here; the Linux x64 platform check is part of the Node 20 test job.
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -6,13 +8,106 @@ workflow:
       when: never
     - when: always
 
-test:
+default:
   tags: [ci]
-  timeout: 10 minutes
-  variables:
-    GIT_DEPTH: "0"
-    HUSKY: "0"
-  script:
+  timeout: 10 minutes  # the runner stops every job at 600 s, whatever is written here
+  before_script:
+    # The official Node of the job with its npm, as setup-node brings it on GitHub (the portable
+    # archive only builds from one), checked against nodejs.org's checksum and kept between runs.
+    - |
+      case "$NODE" in
+        18) version=18.20.8 sha256=27a9f3f14d5e99ad05a07ed3524ba3ee92f8ff8b6db5ff80b00f9feb5ec8097a ;;
+        20) version=20.20.2 sha256=19e56f0825510207dd904f087fe52faa0a4eb6b2aab5f0ea7a33830d04888b8b ;;
+        22) version=22.24.0 sha256=041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463 ;;
+        *) echo "no pinned version for Node $NODE" >&2; exit 1 ;;
+      esac
+      kept="$HOME/.cache/gitlab-ci/node"
+      dist="$kept/node-v$version-linux-x64"
+      if [ ! -x "$dist/bin/node" ]; then
+        work="$(mktemp -d)"
+        curl --fail --silent --show-error --location --retry 3 --retry-all-errors "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.gz" --output "$work/node.tar.gz"
+        printf '%s  %s\n' "$sha256" "$work/node.tar.gz" | sha256sum --check
+        tar -xzf "$work/node.tar.gz" -C "$work"
+        rm -rf "$dist"
+        mkdir -p "$kept"
+        mv "$work/node-v$version-linux-x64" "$dist"
+        rm -rf "$work"
+      fi
+      export PATH="$dist/bin:$PATH"
     - node --version
+    - npm --version
     - npm ci --no-audit --no-fund
-    - npm test
+    - temp="$(mktemp -d)"
+    - trap 'rm -rf "$temp"' EXIT
+  after_script:
+    # npm ci lets husky set a hooks folder in this checkout, which the machine keeps between runs.
+    # HUSKY=0 would stop that, but its message breaks the npm output the portable build reads.
+    - git config --unset-all core.hooksPath || true
+
+variables:
+  GIT_DEPTH: "0"
+  NODE: "20"
+
+test:
+  # The whole suite took 519 to 780 s on this machine on 27 December 2026, so it runs in quarters.
+  parallel:
+    matrix:
+      - NODE: ["18", "20", "22"]
+        PART: ["1/4", "2/4", "3/4", "4/4"]
+  script:
+    - npm run build
+    - npm test -- --test-shard="$PART"
+    # The Linux part of GitHub's platform smoke, which runs on Node 20.
+    - if [ "$NODE $PART" = "20 1/4" ]; then CAPCUT_PORTABLE_REQUIRED=1 node --test test/portable.test.mjs; fi
+
+package:
+  script:
+    - npm run build
+    # The smoke reads real media durations.
+    - ffmpeg -version | head -n 1
+    - export XDG_CONFIG_HOME="$temp/xdg" CAPCUT_CLI_APP_VERSIONS="$temp/xdg/app-versions.json"
+    - mkdir -p "$temp/pack"
+    - npm pack --ignore-scripts --pack-destination "$temp/pack"
+    - npm run smoke:package -- "$temp"/pack/capcut-cli-*.tgz
+    # The Linux x64 portable archive.
+    - export XDG_CONFIG_HOME="$temp/portable-config" CAPCUT_CLI_APP_VERSIONS="$temp/portable-config/versions.json"
+    - npm run pack:portable -- --out "$temp/portable"
+    - cd "$temp/portable"
+    - sha256sum -c *.sha256
+    - tar -xzf capcut-cli-*.tar.gz
+    - env PATH= ./capcut-cli-v*-linux-x64/capcut --version
+    - env PATH= ./capcut-cli-v*-linux-x64/capcut describe --compact
+
+lint:
+  script:
+    - npm run lint
+
+wasm-component:
+  script:
+    - npm --prefix wasm/capcut-core ci
+    - npm --prefix wasm/capcut-core audit --audit-level=high
+    - npm run wasm:verify
+    - (cd wasm/capcut-core/dist && sha256sum capcut-core.wasm)
+    # The pinned Wassette, as on GitHub.
+    - curl --fail --silent --show-error --location --retry 3 --retry-all-errors https://github.com/microsoft/wassette/releases/download/v0.7.0/wassette_0.7.0_linux_amd64.tar.gz --output "$temp/wassette.tar.gz"
+    - echo "c030964b92a1fb9862fc59b8c318099eba501f83a798b822cb9a394fb0f85f20  $temp/wassette.tar.gz" | sha256sum --check --strict
+    - mkdir "$temp/wassette"
+    - tar -xzf "$temp/wassette.tar.gz" -C "$temp/wassette"
+    - WASSETTE_BIN="$temp/wassette/wassette" npm --prefix wasm/capcut-core run verify:mcp
+
+python-client:
+  parallel:
+    matrix:
+      - PYTHON: ["3.9", "3.14"]
+  before_script:
+    # uv brings the Python of the job, whatever Python the machine has.
+    - temp="$(mktemp -d)"
+    - trap 'rm -rf "$temp"' EXIT
+    - curl --fail --silent --show-error --location --retry 3 --retry-all-errors https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz --output "$temp/uv.tar.gz"
+    - printf '%s  %s\n' '5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9' "$temp/uv.tar.gz" | sha256sum --check
+    - tar -xzf "$temp/uv.tar.gz" -C "$temp" --strip-components=1
+    - '"$temp/uv" venv --quiet --python "$PYTHON" "$temp/venv"'
+    - export PATH="$temp/venv/bin:$PATH"
+    - python --version
+  script:
+    - python -m unittest discover -s python/tests -v
