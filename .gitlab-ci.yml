@@ -36,12 +36,14 @@ default:
       export PATH="$dist/bin:$PATH"
     - node --version
     - npm --version
+    # The runner sets HUSKY=0 for every job, and GitHub does not. Its message ("HUSKY=0 skip
+    # install") would land in the npm output that the portable build reads as JSON.
+    - unset HUSKY
     - npm ci --no-audit --no-fund
     - temp="$(mktemp -d)"
     - trap 'rm -rf "$temp"' EXIT
   after_script:
     # npm ci lets husky set a hooks folder in this checkout, which the machine keeps between runs.
-    # HUSKY=0 would stop that, but its message breaks the npm output the portable build reads.
     - git config --unset-all core.hooksPath || true
 
 variables:
