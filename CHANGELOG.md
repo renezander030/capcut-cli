@@ -4,6 +4,10 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- `batch` `shift-all` honors `from`, as `shift-all --from` does: only segments starting at or after that time move, and a boundary that crosses a segment or a shift that would overlap is refused. Before, `from` was ignored and every segment moved. Re-create saved `batch --plan` files that use `shift-all` with `from`, since their previews reflect the previous behavior.
+
 ## [0.39.3] - 2026-12-25
 
 The text border, shadow and background box, clip speed, alignment and drafts-folder fixes were reported, reproduced and written by [@CandyRealDandy](https://github.com/CandyRealDandy). The two security issues were reported by [@0xGenesi](https://github.com/0xGenesi).

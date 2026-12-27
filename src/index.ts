@@ -4614,6 +4614,7 @@ interface BatchOp {
   start?: string;
   duration?: string;
   track?: string;
+  from?: string;
 }
 
 function execBatchOp(draft: Draft, filePath: string, op: BatchOp, flags: Flags): void {
@@ -4629,7 +4630,7 @@ function execBatchOp(draft: Draft, filePath: string, op: BatchOp, flags: Flags):
       break;
     case "shift-all":
       if (!op.offset) die(`batch shift-all requires offset`);
-      cmdShiftAll(draft, filePath, op.offset, { ...silent, track: op.track }, false);
+      cmdShiftAll(draft, filePath, op.offset, { ...silent, track: op.track, fromTime: op.from }, false);
       break;
     case "speed":
       if (!op.id || op.speed === undefined) die(`batch speed requires id and speed`);
