@@ -4614,6 +4614,7 @@ interface BatchOp {
   start?: string;
   duration?: string;
   track?: string;
+  from?: string;
 }
 
 function execBatchOp(draft: Draft, filePath: string, op: BatchOp, flags: Flags): void {
@@ -4629,7 +4630,7 @@ function execBatchOp(draft: Draft, filePath: string, op: BatchOp, flags: Flags):
       break;
     case "shift-all":
       if (!op.offset) die(`batch shift-all requires offset`);
-      cmdShiftAll(draft, filePath, op.offset, { ...silent, track: op.track }, false);
+      cmdShiftAll(draft, filePath, op.offset, { ...silent, track: op.track, fromTime: op.from }, false);
       break;
     case "speed":
       if (!op.id || op.speed === undefined) die(`batch speed requires id and speed`);
@@ -6082,6 +6083,17 @@ async function cmdConcat(positional: string[], flags: Flags): Promise<void> {
       s.extra_material_refs = (s.extra_material_refs ?? []).map((r) => matRemap.get(r) ?? r);
       if (aSegIds.has(s.id)) s.id = uuid();
       s.target_timerange = { ...s.target_timerange, start: s.target_timerange.start + offset };
+    }
+  }
+  // CapCut 8.9+ caption templates reference their texts from the material itself.
+  const templates = b.materials.text_templates;
+  if (Array.isArray(templates)) {
+    for (const template of templates) {
+      if (!Array.isArray(template?.text_info_resources)) continue;
+      for (const resource of template.text_info_resources) {
+        const fresh = matRemap.get(resource?.text_material_id);
+        if (fresh) resource.text_material_id = fresh;
+      }
     }
   }
   // 3. Merge B materials into A.
