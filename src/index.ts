@@ -4608,6 +4608,7 @@ async function cmdExport(positional: string[], flags: Flags): Promise<void> {
     app: flags.app === "jianying" ? "jianying" : "capcut",
   });
   out(result, flags);
+  if (!result.ok) exit(1);
 }
 
 async function cmdDecrypt(positional: string[], flags: Flags): Promise<void> {
