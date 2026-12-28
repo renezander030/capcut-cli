@@ -8,6 +8,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 - `tts` and `dub` accept a TTS command that exits 0 and writes its audio without reading all of its stdin. It was refused with "TTS command failed (... EPIPE)", now and then for short texts on macOS and always for long ones.
 - `import-timeline` reads `Clip.2`, the clip format OpenTimelineIO has written by default since 0.15, and uses the clip's active media reference. Before, every such clip was reported as unsupported, and the imported draft had no clips.
+- `export --batch` ends with exit code 1 when its result has `ok: false`: a draft failed, the folder holds no drafts, or the system cannot run CapCut. It always ended with 0, so scripts and `serve` took a failed export for a success. The JSON is unchanged, and `--dry-run` on a folder with drafts still ends with 0.
 
 ## [0.39.4] - 2026-12-27
 
