@@ -7,6 +7,7 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 ### Fixed
 
 - `tts` and `dub` accept a TTS command that exits 0 and writes its audio without reading all of its stdin. It was refused with "TTS command failed (... EPIPE)", now and then for short texts on macOS and always for long ones.
+- `import-timeline` reads `Clip.2`, the clip format OpenTimelineIO has written by default since 0.15, and uses the clip's active media reference. Before, every such clip was reported as unsupported, and the imported draft had no clips.
 
 ## [0.39.4] - 2026-12-27
 
