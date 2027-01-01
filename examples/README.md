@@ -22,3 +22,5 @@ The three keyframe / VO recipes ship with companion Python scripts under [`./scr
 > **JianYing (剪映) users:** every recipe works on JianYing projects too — point `<project>` at the JianYing draft directory.
 
 > **中文 / Chinese:** the project README has a Chinese translation at [`README.zh-CN.md`](../README.zh-CN.md). The short-video narration recipe is written in both languages ([中文](./short-video-narration.zh-CN.md)); translation of the others is pending.
+
+- [Editable draft or finished file](../docs/editable-draft-or-finished-file.md): one captioned vertical source through capcut-cli and FFmpeg, with repeatable checks.
