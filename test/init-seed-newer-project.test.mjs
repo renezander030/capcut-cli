@@ -111,6 +111,17 @@ describe("store seeding beside a project newer than the supported range", () => 
     assert.match(r.stderr, /version-boundary/);
   });
 
+  it("seeds from a 10.1 project, and the write warns that 10.1 is unproven", (t) => {
+    const dir = store(t, [
+      ["ordinary", "9.7.0"],
+      ["current", "10.1.0"],
+    ]);
+    const r = compile(dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(appVersion(dir), "10.1.0");
+    assert.match(r.stderr, /WARNING: CapCut 10\.1\.0/);
+  });
+
   it("says nothing when every project is in range", (t) => {
     const dir = store(t, [
       ["older", "9.3.0"],

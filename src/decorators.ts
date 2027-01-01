@@ -5,6 +5,7 @@ import { findEnum, type Namespace, slugsFor } from "./enums.js";
 import { jianyingMaskField, MASK_FIELDS, type MaskFieldName, maskEntries } from "./mask-fields.js";
 import { requireSegment } from "./segment-lookup.js";
 import { storedTextLength, toStoredOffset } from "./text-offsets.js";
+import { ownAppVersion } from "./version.js";
 
 const PROPERTY_MAP: Record<string, string> = {
   position_x: "KFTypePositionX",
@@ -486,7 +487,7 @@ export interface MaskOptions {
 export function maskTargetField(draft: Draft, override?: MaskFieldName): MaskFieldName {
   if (override) return override;
   const source = draft.platform?.app_source;
-  const version = draft.platform?.app_version ?? null;
+  const version = ownAppVersion(draft);
   if (source === "lv" && version) return jianyingMaskField(version);
   const populated = MASK_FIELDS.find((field) => maskEntries(draft, field).length > 0);
   if (populated) return populated;

@@ -529,7 +529,13 @@ function writeDraftBundle(
   writeFileSync(join(out, "diagnose.json"), `${JSON.stringify(reportOut, null, 2)}\n`, "utf-8");
   writeFileSync(
     join(out, "README.md"),
-    reporterReadme(store.version, store.modernStorage, store.nestedTimelines, maskEvidenceFound, anonymizer !== null),
+    reporterReadme(
+      store.evidence.app_version,
+      store.modernStorage,
+      store.nestedTimelines,
+      maskEvidenceFound,
+      anonymizer !== null,
+    ),
     "utf-8",
   );
 
@@ -550,7 +556,7 @@ function writeDraftBundle(
     ok: true,
     source_dir: safeSourceDir,
     out_dir: safeOutDir,
-    version: store.version,
+    version: store.evidence.app_version,
     modern_storage: store.modernStorage,
     files,
     redaction_kinds: tally,
@@ -821,7 +827,7 @@ export function buildNestedTimelinesEvidence(input: string): NestedTimelinesEvid
       "draft carries, and a root-vs-nested content comparison (counts and hashes only). To produce the deciding " +
       "before/after: run an edit command that reports success, then run `capcut diagnose <project> --bundle " +
       "<report.json>` again and compare the nested document's hashes.",
-    app_version: info?.app_version ?? null,
+    app_version: store.evidence.app_version,
     os: info?.os ?? null,
     timelines_project_json: pointer,
     redaction_kinds: tally,

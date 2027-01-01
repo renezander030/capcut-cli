@@ -87,6 +87,42 @@ describe("write-time version guard", () => {
     assert.ok(!existsSync(`${f.path}.bak`));
   });
 
+  it("writes a 10.0 or 10.1 project with a WARNING, and refuses from 10.2 on", () => {
+    for (const app_version of ["10.0.0", "10.1.0", "10.1.5"]) {
+      const f = project(baseDraft({ platform: { app_source: "cc", app_version, os: "windows" }, version: 360000 }));
+      after(f.cleanup);
+      const r = spawnCli(["add-text", f.dir, "0", "2s", "hello"]);
+      assert.equal(r.status, 0, `${app_version}: ${r.stderr}`);
+      assert.ok(r.stderr.includes(`WARNING: CapCut ${app_version}`), r.stderr);
+      assert.doesNotMatch(r.stderr, /--force-write/, "a write that went through must not ask for --force-write");
+      assert.equal(JSON.parse(readFileSync(f.path, "utf-8")).tracks.length, 1);
+    }
+    const newerSchema = { platform: { app_source: "cc", app_version: "10.1.0", os: "windows" }, version: 360001 };
+    const next = { platform: { app_source: "cc", app_version: "10.2.0", os: "windows" }, version: 360000 };
+    for (const extra of [newerSchema, next]) {
+      const f = project(baseDraft(extra));
+      after(f.cleanup);
+      const before = readFileSync(f.path, "utf-8");
+      const r = spawnCli(["add-text", f.dir, "0", "2s", "hello"]);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /version-boundary/);
+      assert.match(r.stderr, /--force-write/);
+      assert.match(r.stderr, /capcut fixture/);
+      assert.equal(readFileSync(f.path, "utf-8"), before);
+    }
+  });
+
+  it("warns on a 9.9.0 project that 10.1.0 saved last", () => {
+    const platform = { app_source: "cc", app_version: "9.9.0", os: "windows" };
+    const f = project(
+      baseDraft({ platform, last_modified_platform: { ...platform, app_version: "10.1.0" }, version: 360000 }),
+    );
+    after(f.cleanup);
+    const r = spawnCli(["add-text", f.dir, "0", "2s", "hello"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /WARNING: CapCut 10\.1\.0/);
+  });
+
   it("refuses a plaintext JianYing >= 6.0 draft (encrypted era) unless --force-write", () => {
     const f = project(baseDraft({ platform: { app_source: "lv", app_version: "6.0.0", os: "windows" } }));
     after(f.cleanup);
@@ -152,19 +188,28 @@ describe("write-time version guard", () => {
     );
   });
 
-  it("warns on a markerless canonical whose sibling mirror carries an app version", () => {
+  it("judges a mirror that carries an app version even when the canonical carries no marker", () => {
     // A CLI-created (markerless) draft later rewritten by an app build that
-    // touches only draft_info.json must not be overwritten in silence: the
-    // effective version comes from the sibling, and app_source stays unknown
-    // (no ceiling), so the guard warns rather than refuses.
-    const mirror = baseDraft({ platform: { app_source: "cc", app_version: "10.8.0", os: "mac" } });
+    // touches only draft_info.json must not be overwritten in silence, and not
+    // at all when that build is beyond the evidence.
+    const newer = baseDraft({ platform: { app_source: "cc", app_version: "10.8.0", os: "mac" } });
+    const guarded = project(baseDraft(), { "draft_info.json": JSON.stringify(newer, null, 2) });
+    after(guarded.cleanup);
+    const before = readFileSync(guarded.path, "utf-8");
+    const refused = spawnCli(["add-text", guarded.dir, "0", "2s", "x"]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /CapCut 10\.8\.0 is newer than/);
+    assert.equal(readFileSync(guarded.path, "utf-8"), before);
+    assert.equal(readFileSync(join(guarded.dir, "draft_info.json"), "utf-8"), JSON.stringify(newer, null, 2));
+
+    const mirror = baseDraft({ platform: { app_source: "cc", app_version: "9.8.0", os: "mac" } });
     const f = project(baseDraft(), { "draft_info.json": JSON.stringify(mirror, null, 2) });
     after(f.cleanup);
 
     const r = spawnCli(["add-text", f.dir, "0", "2s", "x"]);
     assert.equal(r.status, 0, `a markerless canonical must still write; stderr: ${r.stderr}`);
     assert.match(r.stderr, /WARNING/, "overwriting an app-versioned mirror must not be silent");
-    assert.match(r.stderr, /10\.8\.0/, "the WARNING must name the sibling's app version");
+    assert.match(r.stderr, /9\.8\.0/, "the WARNING must name the sibling's app version");
     assert.equal(JSON.parse(readFileSync(f.path, "utf-8")).tracks.length, 1);
   });
 
