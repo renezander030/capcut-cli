@@ -4147,12 +4147,12 @@ async function cmdImportAss(draft: Draft, filePath: string, positional: string[]
 // --- Version & lint ---
 
 function cmdVersion(draft: Draft, filePath: string, flags: Flags): void {
-  const v = detectVersion(draft);
   // App auto-upgrade tripwire, read-only: compare this store's evidence
   // against the last-seen record without updating it — only mutating writes
   // record a sighting, so the drift stays visible here until the next write.
   const store = discoverDraftStore(filePath);
-  const { drift, error } = assessAppVersionDrift(store.projectDir, appVersionEvidence(draft, store.version));
+  const v = detectVersion(draft, store.evidence);
+  const { drift, error } = assessAppVersionDrift(store.projectDir, appVersionEvidence(draft, store.evidence));
   if (error && !flags.quiet) process.stderr.write(`WARNING: ${error}\n`);
   // CapCut 7.x nested Timelines/ layout (issue #50): `version` answers "will a
   // write be honored?", and on this layout a root-mirror write may be
@@ -4169,7 +4169,8 @@ function cmdVersion(draft: Draft, filePath: string, flags: Flags): void {
   else if (store.nestedTimelines.length > 0) v.support.notes.push(NESTED_TIMELINES_MODERN_ACTION);
   if (flags.human) {
     console.log(`App:          ${v.app}${v.app_source !== "unknown" ? ` (${v.app_source})` : ""}`);
-    console.log(`Version:      ${v.app_version ?? "(unknown)"}`);
+    const madeIn = v.app_version && v.app_version !== v.effective_app_version ? ` (made in ${v.app_version})` : "";
+    console.log(`Version:      ${v.effective_app_version ?? "(unknown)"}${madeIn}`);
     console.log(`OS:           ${v.os ?? "(unknown)"}`);
     console.log(`Support:      ${v.support.status}`);
     console.log(`Evidence:     ${v.support.evidence}`);
@@ -5341,12 +5342,12 @@ function cmdSyncTimelines(projectPath: string | undefined, flags: Flags): number
   }
 
   // Write-time version boundary: --apply writes mirrors directly (it bypasses
-  // saveDraft), so it re-runs the same guard. plan.version covers every
+  // saveDraft), so it re-runs the same guard. store.evidence covers every
   // readable candidate, including a mirror written by a newer app build.
   // Evaluated BEFORE the dry-run return so the preview still carries the
   // WARNING — dry-run writes nothing, so it never blocks (saveDraft's own
   // dry-run path behaves the same; see docs/version-support.md).
-  const safety = assessWriteSafety(canonicalDraft, plan.version);
+  const safety = assessWriteSafety(canonicalDraft, store.evidence);
 
   // CapCut 7.x nested Timelines/ layout (issue #50): --apply rewrites root
   // mirrors outside saveDraft, so it repeats saveDraft's warn-only layout
@@ -5355,7 +5356,7 @@ function cmdSyncTimelines(projectPath: string | undefined, flags: Flags): number
   // boundary above.
   const warnNestedTimelines = (): void => {
     if (plan.layout === "timelines-nested")
-      process.stderr.write(`WARNING: ${nestedTimelinesWriteWarning(plan.version)}\n`);
+      process.stderr.write(`WARNING: ${nestedTimelinesWriteWarning(store.version)}\n`);
   };
 
   if (isDryRun()) {
@@ -5416,7 +5417,7 @@ function cmdSyncTimelines(projectPath: string | undefined, flags: Flags): number
   // the same warn-only last-seen comparison (the JSON result below picks the
   // drift up through out()).
   {
-    const track = trackAppVersion(plan.project_dir, appVersionEvidence(canonicalDraft, plan.version));
+    const track = trackAppVersion(plan.project_dir, appVersionEvidence(canonicalDraft, store.evidence));
     if (track.error) process.stderr.write(`WARNING: ${track.error}\n`);
     if (track.drift) process.stderr.write(`WARNING: ${formatAppVersionDriftWarning(track.drift)}\n`);
   }

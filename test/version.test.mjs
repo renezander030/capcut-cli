@@ -131,6 +131,31 @@ describe("capcut version — write-guard and evidence assessment", () => {
     assert.match(notes, /capcut-cli\/pull\/178/);
   });
 
+  it("names the reports for 9.9.0, 10.0.0 and 10.1.0 without calling them supported", () => {
+    for (const [app_version, issue, guard] of [
+      ["9.9.0", 191, "ok"],
+      ["10.0.0", 252, "warn"],
+      ["10.1.0", 252, "warn"],
+    ]) {
+      const v = versionOf({ platform: { app_source: "cc", app_version, os: "windows" }, version: 360000 });
+      assert.equal(v.support.status, "untested", app_version);
+      assert.equal(v.support.evidence, "reported", app_version);
+      assert.equal(v.support.beyond_known_range, false, app_version);
+      assert.equal(v.support.write_guard, guard, app_version);
+      assert.ok(v.support.notes.join(" ").includes(`capcut-cli/issues/${issue}`), app_version);
+    }
+  });
+
+  it("judges a project made in 9.5.0 and saved in 10.1.0 as 10.1.0", () => {
+    const platform = { app_source: "cc", app_version: "9.5.0", os: "windows" };
+    const v = versionOf({ platform, last_modified_platform: { ...platform, app_version: "10.1.0" }, version: 360000 });
+    assert.equal(v.app_version, "9.5.0");
+    assert.equal(v.effective_app_version, "10.1.0");
+    assert.equal(v.support.status, "untested", "the 9.5.0 round trip says nothing about 10.1.0");
+    assert.equal(v.support.write_guard, "warn");
+    assert.ok(v.support.notes.join(" ").includes("capcut-cli/issues/252"));
+  });
+
   it("says which JianYing 11.x route works: a new plaintext draft, not reading or editing an existing one", () => {
     const v = versionOf({ platform: { app_source: "lv", app_version: "11.8.0", os: "mac" } });
     assert.equal(v.support.status, "known-broken");
@@ -170,6 +195,7 @@ describe("capcut version — write-guard and evidence assessment", () => {
       last_modified_platform: { app_source: "cc", app_version: "10.8.0", os: "mac" },
     });
     assert.equal(v.app_version, "8.0.0", "the reported app_version stays the platform block's");
+    assert.equal(v.effective_app_version, "10.8.0");
     assert.equal(v.support.beyond_known_range, true);
     assert.equal(v.support.write_guard, "refuse");
   });

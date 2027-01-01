@@ -152,7 +152,7 @@ export function loadDraft(path: string, options: DraftStoreOptions = {}): { draf
   const filePath = store.canonical.path;
   // The caller gets the parsed timeline itself, not a copy of it. The store
   // snapshot is also used for asset roots and compiler preflight. Everything saveDraft takes from it is
-  // either fixed at discovery (`version`, `layout`, `projectDir`) or a string
+  // either fixed at discovery (`version`, `evidence`, `layout`, `projectDir`) or a string
   // snapshot of the file on disk (`raw`, `path`, `envelopePath`), never
   // anything re-derived from `canonical.draft`. So nothing observes the
   // caller's edits through the store, and cloning the whole draft on every
@@ -576,16 +576,16 @@ export function assertDraftWriteable(
   // Write-time version boundary: refuse when the draft's detected version or
   // schema generation is beyond the registry's evidence or known-broken (new
   // app builds are reported to reject tool-written drafts as corrupted).
-  // store.version covers every readable sibling, so a mirror written by a
-  // newer app build trips the guard too. Markerless drafts (capcut create
-  // output) never trigger. --force-write overrides, but the WARNING still
-  // lands on stderr so a forced write is never silent.
+  // store.evidence covers every readable copy, Timelines/ included, so one
+  // copy saved by a newer app build trips the guard too. Markerless drafts
+  // (capcut create output) never trigger. --force-write overrides, but the
+  // WARNING still lands on stderr so a forced write is never silent.
   // skipVersionGuard is for `restore`'s mirror re-sync ONLY: restoring a
   // backup is the escape hatch, not the hazard (docs/version-support.md), and
   // a mid-restore refusal would leave the canonical rolled back but the
   // mirrors diverged.
   if (options.skipVersionGuard !== true) {
-    const safety = assessWriteSafety(draft, store.version);
+    const safety = assessWriteSafety(draft, store.evidence);
     if (safety.action === "refuse" && !forceWrite) {
       throw new Error(`refused [version-boundary]: ${safety.reasons.join("\n")}`);
     }
@@ -622,10 +622,10 @@ export function saveDraft(
 ): void {
   if (dryRun) {
     // Version guard, warning only: dry-run writes nothing, so it never blocks,
-    // but the WARNING still previews what a real write would do. Draft-only
-    // assessment (no store discovery) keeps dry-run free of extra I/O.
+    // but the WARNING still previews what a real write would do: judged on the
+    // store the load discovered, or on the draft alone when there is none.
     if (options.skipVersionGuard !== true) {
-      const safety = assessWriteSafety(draft, null);
+      const safety = assessWriteSafety(draft, loadContexts.get(resolve(filePath))?.store.evidence ?? null);
       if (safety.action !== "ok") process.stderr.write(`WARNING: ${safety.reasons.join(" ")}\n`);
     }
     // Normalize in memory (so any read-back is consistent) but write nothing.
@@ -650,7 +650,7 @@ export function saveDraft(
   // out() / takeAppVersionDrift). Shares skipVersionGuard with the guard:
   // restore's mirror re-sync is the escape hatch, not a sighting.
   if (options.skipVersionGuard !== true) {
-    const { drift, error } = trackAppVersion(store.projectDir, appVersionEvidence(draft, store.version));
+    const { drift, error } = trackAppVersion(store.projectDir, appVersionEvidence(draft, store.evidence));
     if (error) process.stderr.write(`WARNING: ${error}\n`);
     if (drift) process.stderr.write(`WARNING: ${formatAppVersionDriftWarning(drift)}\n`);
   }

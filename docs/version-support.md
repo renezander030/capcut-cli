@@ -26,10 +26,12 @@ Run `capcut version <project>` for schema flags and `capcut diagnose <project> -
 | 9.3.0 (International, macOS) | reported | opens tool-built drafts seeded from a real project | The #111 reporter's real round-trip (above), and the shell-first recipe published at [zxypro1/capcut-shell-inject](https://github.com/zxypro1/capcut-shell-inject) (2026-09-11): create an empty project in the app, quit, write into that folder with this CLI, then `sync-timelines --nested --apply` and `register --materials --apply`. `--template auto` (the v0.23 default) seeds a new project from app-authored settings. `compile --into` instead fills an existing empty app-created project while keeping its identity and shared store registration; nested projects also need `--active-timeline`. The new opt-in paths have automated safety coverage, with desktop round-trip acceptance still pending. Also on 9.3.0: a video material's blank `local_material_id` leaves the clip unresolvable with no in-app repair ([JmsLdrn/capcut-mcp#1](https://github.com/JmsLdrn/capcut-mcp/issues/1)); v0.23 links it at add time and `lint --fix` repairs existing drafts (`media-unlinked`). |
 | 9.5.0 (Windows and macOS) | reported | supported | Windows 9.5.0.4050: a root-only write on a fresh app-created project is read on reopen; macOS 9.5.0: an info-primary project round-trips ([#50](https://github.com/renezander030/capcut-cli/issues/50), 12 and 16 Oct). No sanitized app-created bundle is committed yet, so this stays `reported`. |
 | 9.8.0 (Windows) | reported: opens | untested | A compiled example draft opens in 9.8.0.4213 ([PR #178](https://github.com/renezander030/capcut-cli/pull/178), 17 Nov). No round trip (edit, save, reopen) is reported and no bundle is committed, so `capcut version` reports `untested` with this link. |
+| 9.9.0 (International, macOS) | reported | untested | Edits written by another tool into all four timeline copies (`draft_info.json`, `template-2.tmp` and both under `Timelines/<main_timeline_id>/`) opened, stayed editable and survived save and reopen ([#191](https://github.com/renezander030/capcut-cli/issues/191), 3 Dec). The reporter also saw a project duplicated in the app keep its source's `main_timeline_id`, and writes work with a `draft.extra` file left untouched. No round trip with this CLI is reported and no bundle is committed, so `capcut version` reports `untested` with this link. |
 | 9.x (other builds) | expected-compatible | unverified | `common_masks` may coexist with legacy mask fields. Use `version`, `diagnose`, and `migrate`; do not treat this row as desktop-app verification. |
-| 10.x (Mac and Windows) | reported | write-guarded | New builds are reported to reject tool-written drafts as corrupted ("内容已损坏"; pyJianYingDraft#177, #194 for the JianYing 10.8 counterpart; Mac primary file reported as `draft_info.json`, Jianying-CapCut2XML#4). No fixture exists; mutating commands refuse without `--force-write`. Fixture wanted — see the write guard section below. |
+| 10.0 and 10.1 (International) | reported: storage | untested, writes with a warning | App-saved 10.0.0 and 10.1.0.4336 projects on Windows are plaintext, keep the schema integer 360000 and use the 9.x file layout: `draft_content.json` and `template-2.tmp` at the root and under `Timelines/<main_timeline_id>/`, byte-identical after an app save ([#252](https://github.com/renezander030/capcut-cli/issues/252), 31 Dec). That was read-only inspection: no tool-written 10.x project is reported to open in the app, and nothing is reported for macOS. **Writing to 10.0 and 10.1 is unproven.** Mutating commands write and print a warning, and every write keeps the content from before it (`.bak`, and the last 20 writes for `restore --step N`). Edit commands and `restore` write the root files; `sync-timelines --nested --apply` brings the nested copies in line with them. A round trip (scratch project, one edit, sync, open, save, reopen) and its `capcut fixture` bundle are wanted. |
+| 10.2 and later | none | write-guarded | No report exists for CapCut. The nearest one is about JianYing: 10.3 on macOS called a tool-written draft corrupted ("内容已损坏"; [pyJianYingDraft#177](https://github.com/GuanYixuan/pyJianYingDraft/issues/177)). Mutating commands refuse without `--force-write`. Fixture wanted — see the write guard section below. |
 
-There is no blanket “6.x–9.x tested” claim. Only versions with committed fixtures receive that label. The `capcut version` registry mirrors this table: 6.2.8 reports `fixture-tested`, 8.7.0 `synthetic-tested`, 9.5.0 `supported` + `reported` with its evidence link, 9.8.0 `untested` + `reported` (opens, no round trip) with its link, and 6.5.0/7.0.0/8.0.0/9.0.0 report `untested` + `expected-compatible` rather than a tested claim.
+There is no blanket “6.x–9.x tested” claim. Only versions with committed fixtures receive that label. The `capcut version` registry mirrors this table: 6.2.8 reports `fixture-tested`, 8.7.0 `synthetic-tested`, 9.5.0 `supported` + `reported` with its evidence link, 9.8.0, 9.9.0, 10.0.0 and 10.1.0 `untested` + `reported` with their links, and 6.5.0/7.0.0/8.0.0/9.0.0 report `untested` + `expected-compatible` rather than a tested claim.
 
 ## JianYing (`platform.app_source == "lv"`)
 
@@ -56,15 +58,17 @@ Writes use same-directory temporary files, fsync, and rename. Before committing,
 
 ## Write-time version guard
 
-Every mutating command (the `saveDraft` path, plus `sync-timelines --apply`, which writes mirrors directly) assesses the draft's version markers before writing. The effective version is the numeric max of `platform.app_version`, `last_modified_platform.app_version`, and the newest readable sibling file, so a mirror written by a newer app build trips the guard too. First matching row wins; a missing or unparseable marker simply never triggers its row:
+Every mutating command (the `saveDraft` path, plus `sync-timelines --apply`, which writes mirrors directly) assesses the draft's version markers before writing. It reads `platform.app_version`, `last_modified_platform.app_version` and the schema integer of every readable copy, at the project root and under `Timelines/`. Each copy is judged by the app that saved it. A version without an app name counts for the app the main copy names. One copy saved by a newer app build trips the guard wherever it sits. First matching row wins; a missing or unparseable marker simply never triggers its row:
 
 | Condition | Action |
 |---|---|
 | JianYing effective version >= 6.0 (encrypted-draft era) | refuse |
-| CapCut effective version beyond the known range (> 9.x) | refuse |
-| Top-level `version` schema integer > 360000 | refuse |
-| Unrecognized `app_source` that carries version markers — or no `app_source` at all while an effective app version arrives via `last_modified_platform` or a sibling file | warn, then write |
+| CapCut effective version beyond the known range (> 10.1) | refuse |
+| CapCut or JianYing project with a root copy made in another app, or a main copy last saved by one, at a version above the range written without a warning | refuse |
+| Top-level `version` schema integer > 360000 in any copy | refuse |
+| Unrecognized `app_source` in any copy — or no `app_source` at all while an effective app version within the known range arrives via `last_modified_platform` or a sibling file | warn, then write |
 | Top-level `version` schema integer older than 360000 | warn, then write |
+| CapCut effective version 10.0 or 10.1 (app-saved projects inspected, no round trip reported) | warn, then write |
 | Everything else — including markerless CLI-created drafts | write normally |
 
 The schema-integer boundary (360000) is the constant observed across all known real CapCut 8.x fixtures in a sanitized reference corpus. Evidence level: **reported** — those fixtures are not committed in this repo, so a larger value only means "a generation nothing here has evidence for", not a verified incompatibility.
@@ -105,7 +109,7 @@ macOS:
 
 ## Schema feature detection
 
-`capcut version` reports:
+`capcut version` reports `app_version`, the version the project was made with, and `effective_app_version`, the newest version that saved any of its copies. Support status and the write guard follow the second. It also reports:
 
 | Flag | Meaning |
 |---|---|

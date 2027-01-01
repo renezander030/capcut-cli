@@ -6,7 +6,7 @@ import { stripBom } from "./bom.js";
 import type { Draft } from "./draft.js";
 import { discoverDraftStore } from "./store.js";
 import type { AppSource } from "./version.js";
-import { assessWriteSafety } from "./version.js";
+import { assessWriteSafety, type VersionEvidence } from "./version.js";
 
 /**
  * App auto-upgrade tripwire (`app-versions.json`).
@@ -100,8 +100,8 @@ export function loadAppVersions(path: string = appVersionsPath()): {
 /** The tripwire's evidence tuple for a draft: exactly what the write guard
  * detects. Null when the draft carries no version evidence at all (markerless
  * `capcut create` output) — such stores are never tracked. */
-export function appVersionEvidence(draft: Draft, storeVersion: string | null): AppVersionEvidence | null {
-  const detected = assessWriteSafety(draft, storeVersion).detected;
+export function appVersionEvidence(draft: Draft, evidence: VersionEvidence | null): AppVersionEvidence | null {
+  const detected = assessWriteSafety(draft, evidence).detected;
   if (detected.app_version === null && detected.schema_int === null) return null;
   return { app_source: detected.app_source, app_version: detected.app_version, schema_int: detected.schema_int };
 }
@@ -211,7 +211,7 @@ export function scanTrackedStores(statePath: string = appVersionsPath()): {
     try {
       const store = discoverDraftStore(dir);
       if (!store.canonical.draft) continue;
-      evidence = appVersionEvidence(store.canonical.draft, store.version);
+      evidence = appVersionEvidence(store.canonical.draft, store.evidence);
     } catch {
       continue; // no readable timeline anymore — diagnose covers that story
     }

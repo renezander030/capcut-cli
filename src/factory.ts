@@ -35,7 +35,7 @@ import { PHOTO_META_DURATION_US, registerMediumInSidecar } from "./materials-reg
 import { requireSegment } from "./segment-lookup.js";
 import { isManagedDraftPath, parseCandidate } from "./store.js";
 import { storedTextLength } from "./text-offsets.js";
-import { assessWriteSafety, atLeast, versionTuple } from "./version.js";
+import { assessWriteSafety, atLeast, newestVersionEvidence, versionTuple } from "./version.js";
 import { fetchWikimediaAsset, isWikimediaUrl, type WikimediaAsset } from "./wikimedia.js";
 
 /**
@@ -441,7 +441,8 @@ function seedOutranks(a: StoreSeed, b: StoreSeed): boolean {
  */
 function passedOverWarning(scan: StoreScan): string | null {
   if (!scan.passedOver || !scan.seed) return null;
-  const { appVersion, projectDir } = scan.passedOver;
+  const { draft, projectDir } = scan.passedOver;
+  const appVersion = newestVersionEvidence([draft]).app_version;
   return (
     `This drafts folder also holds a project from version ${appVersion} (${projectDir}), which is outside what this CLI ` +
     `has evidence for, so the new draft was seeded from the ${scan.seed.appVersion} project instead. If ${appVersion} is ` +

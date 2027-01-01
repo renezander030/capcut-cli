@@ -207,6 +207,46 @@ describe("diagnose nested-Timelines evidence (issue #50)", () => {
     assert.equal(r.json.nested_evidence.root_vs_nested[0].root_file, "draft_content.json");
   });
 
+  it("reports the newest version that saved the project, on the layout reported for 10.1 (issue #252)", () => {
+    const doc = draftDoc("SAME", "9.9.0");
+    doc.version = 360000;
+    doc.platform.os = "windows";
+    doc.last_modified_platform = { ...doc.platform, app_version: "10.1.0" };
+    const f = nestedProject({ rootName: "draft_content.json", rootDoc: doc, omitNested: true });
+    after(f.cleanup);
+    const raw = JSON.stringify(doc);
+    const nested = join(f.dir, "Timelines", TIMELINE_ID);
+    const copies = [f.dir, nested].flatMap((dir) => [join(dir, "draft_content.json"), join(dir, "template-2.tmp")]);
+    for (const path of copies) writeFileSync(path, raw);
+
+    const r = spawnCli(["diagnose", f.dir]);
+    assert.equal(r.status, 0, `stderr: ${r.stderr}`);
+    assert.equal(r.json.version, "10.1.0");
+    assert.equal(r.json.write_guard, "warn");
+    assert.match(r.json.next_actions.join(" "), /will write with a warning\. CapCut 10\.1\.0/);
+    assert.equal(r.json.nested_evidence.app_version, "10.1.0");
+    const read = r.json.candidates.filter((candidate) => candidate.parseable_timeline);
+    assert.deepEqual(
+      read.map((candidate) => candidate.app_version),
+      read.map(() => "10.1.0"),
+    );
+
+    // The route the warning names: an edit, then the nested copies.
+    const added = spawnCli(["add-text", f.dir, "0", "1s", "ADDED"]);
+    assert.equal(added.status, 0, added.stderr);
+    const synced = spawnCli(["sync-timelines", f.dir, "--nested", "--apply"]);
+    assert.equal(synced.status, 0, synced.stderr);
+    for (const path of copies) {
+      assert.ok(readFileSync(path, "utf-8").includes("ADDED"), path);
+      assert.equal(readFileSync(`${path}.bak`, "utf-8"), raw, `${path}.bak keeps what the app saved`);
+    }
+
+    // And back: every copy holds the app's timeline again.
+    assert.equal(spawnCli(["restore", f.dir]).status, 0);
+    assert.equal(spawnCli(["sync-timelines", f.dir, "--nested", "--apply"]).status, 0);
+    for (const path of copies) assert.deepEqual(JSON.parse(readFileSync(path, "utf-8")), doc, path);
+  });
+
   it("fixture's diagnose.json inside the bundle carries the same evidence", (t) => {
     const f = nestedProject();
     after(f.cleanup);
