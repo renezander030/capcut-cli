@@ -553,6 +553,25 @@ export function commitDraftTargets(
   return written;
 }
 
+/**
+ * The version boundary alone, for a project that is only read: `init` copies a
+ * donor's markers but never writes the donor, so an open editor or a nested
+ * layout there is no reason to refuse or warn.
+ */
+export function assertDonorVersionWriteable(filePath: string, draft: Draft): void {
+  assertVersionWriteable(draft, discoverDraftStore(filePath).evidence);
+}
+
+function assertVersionWriteable(draft: Draft, evidence: DraftStore["evidence"], warnings = true): void {
+  const safety = assessWriteSafety(draft, evidence);
+  if (safety.action === "refuse" && !forceWrite) {
+    throw new Error(`refused [version-boundary]: ${safety.reasons.join("\n")}`);
+  }
+  if (warnings && (safety.action === "warn" || (safety.action === "refuse" && forceWrite))) {
+    process.stderr.write(`WARNING: ${safety.reasons.join(" ")}\n`);
+  }
+}
+
 /** Run the normal save gates before a caller stages project assets. Save repeats them at commit. */
 export function assertDraftWriteable(
   filePath: string,
@@ -584,15 +603,7 @@ export function assertDraftWriteable(
   // backup is the escape hatch, not the hazard (docs/version-support.md), and
   // a mid-restore refusal would leave the canonical rolled back but the
   // mirrors diverged.
-  if (options.skipVersionGuard !== true) {
-    const safety = assessWriteSafety(draft, store.evidence);
-    if (safety.action === "refuse" && !forceWrite) {
-      throw new Error(`refused [version-boundary]: ${safety.reasons.join("\n")}`);
-    }
-    if (options.warnings !== false && (safety.action === "warn" || (safety.action === "refuse" && forceWrite))) {
-      process.stderr.write(`WARNING: ${safety.reasons.join(" ")}\n`);
-    }
-  }
+  if (options.skipVersionGuard !== true) assertVersionWriteable(draft, store.evidence, options.warnings !== false);
 
   // CapCut 7.x nested Timelines/ layout (issue #50): the live document is
   // reported to be Timelines/<id>/draft_info.json, with the root file a

@@ -2506,6 +2506,13 @@ async function cmdImportTimeline(positional: string[], flags: Flags): Promise<vo
   // A fresh dry-run has no on-disk target; init already checked its donor.
   if (!isDryRun() || flags.into) assertDraftWriteable(filePath, draft, { warnings: false });
   const copied: Array<{ path: string; dev: number; ino: number }> = [];
+  // addVideo/addAudio register each medium in the sidecar as they stage it
+  // (keeping a .bak), so a failed import has to take those entries back too.
+  const sidecar = path.join(draftPath, "draft_meta_info.json");
+  const sidecarFiles = [sidecar, `${sidecar}.bak`].map((file) => ({
+    file,
+    before: existsSync(file) ? readFileSync(file) : null,
+  }));
   let applied: ImportApplyResult;
   try {
     applied = await applyImportPlan(draft, filePath, plan, (path) => {
@@ -2514,6 +2521,11 @@ async function cmdImportTimeline(positional: string[], flags: Flags): Promise<vo
     });
     saveDraft(filePath, draft);
   } catch (error) {
+    for (const { file, before } of sidecarFiles) {
+      if (!existsSync(file)) continue;
+      if (before === null) rmSync(file);
+      else if (!readFileSync(file).equals(before)) writeFileSync(file, before);
+    }
     // Deduplicated/pre-existing assets never enter this list. Preserve a file
     // replaced by another writer while the import was in progress too.
     for (const file of copied) {

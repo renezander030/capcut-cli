@@ -22,7 +22,7 @@ import { hexToRgb01, solidFill, TEXT_EFFECT_FLAGS, uuidHex } from "./decorators.
 import { detectEncryption } from "./decrypt.js";
 import type { Draft, MaterialText, Segment, Timerange, Track } from "./draft.js";
 import {
-  assertDraftWriteable,
+  assertDonorVersionWriteable,
   findMaterial,
   findMaterialGlobal,
   findSegment,
@@ -653,10 +653,10 @@ export function initDraft(opts: InitOptions): {
   const seed = seedMode === "off" ? null : scan.seed;
   const useSeed = seed !== null && (seedMode === "always" || storeOutgrowsTemplate(templateVersion, seed.appVersion));
 
-  // Init writes the donor's markers too. Apply the same boundary as later
-  // edits before creating a folder or registering a project in the store.
-  if (seed && useSeed) assertDraftWriteable(seed.filePath, seed.draft);
-  else assertDraftWriteable(resolve(opts.templateDir, templateDoc.file), templateDoc.draft);
+  // Init writes the donor's markers too. Apply the same version boundary as
+  // later edits before creating a folder or registering a project in the store.
+  if (seed && useSeed) assertDonorVersionWriteable(seed.filePath, seed.draft);
+  else assertDonorVersionWriteable(resolve(opts.templateDir, templateDoc.file), templateDoc.draft);
 
   // Exclusive creation establishes ownership: a concurrent creator is never
   // mistaken for a directory this invocation may clean up.

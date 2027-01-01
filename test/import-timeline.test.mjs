@@ -354,6 +354,8 @@ describe("import-timeline (OTIO)", () => {
         writeFileSync(unrelated, "keep");
         const copied = join(assets, "clip.mp4");
         if (reused) writeFileSync(copied, "media-bytes");
+        const sidecar = join(target.dir, "draft_meta_info.json");
+        writeFileSync(sidecar, JSON.stringify({ draft_materials: [] }));
         const before = readFileSync(target.path, "utf-8");
         const r = spawnCli(["import-timeline", otioPath, "--into", target.path]);
         assert.equal(r.status, 1, r.stderr);
@@ -363,6 +365,8 @@ describe("import-timeline (OTIO)", () => {
         assert.deepEqual(readdirSync(join(target.dir, "assets", "audio")), []);
         if (reused) assert.equal(readFileSync(copied, "utf-8"), "media-bytes");
         assert.equal(readFileSync(unrelated, "utf-8"), "keep");
+        assert.equal(readFileSync(sidecar, "utf-8"), JSON.stringify({ draft_materials: [] }));
+        assert.equal(existsSync(`${sidecar}.bak`), false);
         assert.equal(readFileSync(target.path, "utf-8"), before);
       });
     }

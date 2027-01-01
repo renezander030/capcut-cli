@@ -6,8 +6,8 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ### Fixed
 
-- `import-timeline --into` checks whether the destination can be written before copying media or updating its sidecar, so a refused import leaves both unchanged. Newly copied media is removed if a later import step fails; existing assets are kept.
-- `init` applies the write guard to its selected store seed or explicit template before creating the project. CapCut 10.2 projects are refused there too; `--force-write` remains the explicit override.
+- `import-timeline --into` checks whether the destination can be written before copying media or updating its sidecar, so a refused import leaves both unchanged. If a later import step fails, newly copied media and its sidecar entries are removed; existing assets are kept.
+- `init` applies the version guard to its selected store seed or explicit template before creating the project. CapCut 10.2 projects are refused there too; `--force-write` remains the explicit override.
 - The portable relocation check allows up to 30 seconds with growing pauses for Windows to release a folder lock. Other rename errors still fail immediately; the release gate is unchanged.
 
 ## [0.39.5] - 2027-01-01

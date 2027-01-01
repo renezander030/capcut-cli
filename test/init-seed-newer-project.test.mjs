@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { describe, it } from "node:test";
 import { spawnCli } from "./helpers/spawn-cli.mjs";
 import { tmpDir } from "./helpers/tmp-draft.mjs";
@@ -13,7 +13,7 @@ function store(t, projects) {
   const { dir, cleanup } = tmpDir();
   t.after(cleanup);
   for (const [name, app_version, extra = {}] of projects) {
-    mkdirSync(join(dir, name));
+    mkdirSync(join(dir, name), { recursive: true });
     const platform = { app_id: 359289, app_source: "cc", app_version, os: "mac" };
     writeFileSync(
       join(dir, name, "draft_info.json"),
@@ -60,6 +60,21 @@ describe("store seeding beside a project newer than the supported range", () => 
     assert.equal(r.status, 0, r.stderr);
     assert.equal(appVersion(dir), "10.1.0");
     assert.match(r.stderr, /WARNING: CapCut 10\.1\.0/);
+  });
+
+  it("init only reads its donor, so an open editor does not refuse it", { skip: process.platform === "win32" }, (t) => {
+    const root = store(t, [["com.lveditor.draft/current", "10.1.0"]]);
+    const dir = join(root, "com.lveditor.draft");
+    // A stand-in `ps` on the child's PATH lists an editor only this test sees.
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "ps"), "#!/bin/sh\necho '  4242     1 /Applications/CapCut.app/Contents/MacOS/CapCut'\n");
+    chmodSync(join(bin, "ps"), 0o755);
+    const r = spawnCli(["init", "new", "--drafts", dir], {
+      env: { PATH: `${bin}${delimiter}${process.env.PATH}` },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(appVersion(dir), "10.1.0");
   });
 
   it("init keeps the explicit force-write override for a 10.2 seed", (t) => {
