@@ -1,7 +1,16 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, platform } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +45,7 @@ import type {
 import type { DoctorCheck } from "./doctor.js";
 import type { Draft, MaterialText, Segment, Timerange, Track } from "./draft.js";
 import {
+  assertDraftWriteable,
   assertTargetsUnchangedOnDisk,
   commitDraftTargets,
   contentDigest,
@@ -2366,7 +2376,12 @@ interface ImportApplyResult {
 // add-* commands use. Imported clips always land on FRESH tracks: appending
 // into an existing track by name could overlap the segments already there, so
 // a name collision de-collides with a numeric suffix instead.
-async function applyImportPlan(draft: Draft, filePath: string, plan: ImportPlan): Promise<ImportApplyResult> {
+async function applyImportPlan(
+  draft: Draft,
+  filePath: string,
+  plan: ImportPlan,
+  onAssetCopied: (path: string) => void,
+): Promise<ImportApplyResult> {
   const { addAudio, addText, addVideo } = await import("./factory.js");
   const result: ImportApplyResult = { tracks: 0, clips: 0, captions: 0, placeholders: [] };
   const claimed = new Set(draft.tracks.map((t) => `${t.type}\u0000${t.name}`));
@@ -2387,6 +2402,7 @@ async function applyImportPlan(draft: Draft, filePath: string, plan: ImportPlan)
       const onDisk = clip.mediaPath !== null && existsSync(clip.mediaPath);
       const placeholder = onDisk ? undefined : { path: clip.mediaPath ?? "", name: clip.name };
       const common = {
+        onAssetCopied,
         path: clip.mediaPath ?? "",
         start: clip.targetStartUs,
         duration: clip.targetDurationUs,
@@ -2485,8 +2501,28 @@ async function cmdImportTimeline(positional: string[], flags: Flags): Promise<vo
     draftPath = draftProjectDir(filePath);
   }
 
-  const applied = await applyImportPlan(draft, filePath, plan);
-  saveDraft(filePath, draft);
+  // Refuse before addVideo/addAudio stage media or update the sidecar. Save
+  // repeats the checks, so this does not relax the commit-time write guard.
+  // A fresh dry-run has no on-disk target; init already checked its donor.
+  if (!isDryRun() || flags.into) assertDraftWriteable(filePath, draft, { warnings: false });
+  const copied: Array<{ path: string; dev: number; ino: number }> = [];
+  let applied: ImportApplyResult;
+  try {
+    applied = await applyImportPlan(draft, filePath, plan, (path) => {
+      const { dev, ino } = lstatSync(path);
+      copied.push({ path, dev, ino });
+    });
+    saveDraft(filePath, draft);
+  } catch (error) {
+    // Deduplicated/pre-existing assets never enter this list. Preserve a file
+    // replaced by another writer while the import was in progress too.
+    for (const file of copied) {
+      if (!existsSync(file.path)) continue;
+      const current = lstatSync(file.path);
+      if (current.isFile() && current.dev === file.dev && current.ino === file.ino) rmSync(file.path);
+    }
+    throw error;
+  }
 
   out(
     {

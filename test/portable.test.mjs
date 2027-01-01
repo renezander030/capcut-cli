@@ -7,7 +7,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -16,20 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { buildPortable, PORTABLE_TARGETS, portableTarget } from "../scripts/build-portable.mjs";
-
-// Windows keeps a handle on a folder for a moment after a process run from it exits (seen on the windows-2025 release
-// runner, 23 Nov: EPERM on this rename while the same test passed twice in CI); retry that briefly, nothing else.
-function renameWhenReleased(from, to) {
-  for (let tries = 0; ; tries++) {
-    try {
-      return renameSync(from, to);
-    } catch (error) {
-      if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(error.code) || tries >= 20)
-        throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    }
-  }
-}
+import { renameWhenReleased } from "./helpers/rename-when-released.mjs";
 
 const windows = process.platform === "win32";
 const runtimeRoot =

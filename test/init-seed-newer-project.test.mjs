@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { spawnCli } from "./helpers/spawn-cli.mjs";
@@ -40,6 +40,36 @@ function compile(dir) {
 const appVersion = (dir) => JSON.parse(readFileSync(join(dir, "new", "draft_info.json"), "utf-8")).platform.app_version;
 
 describe("store seeding beside a project newer than the supported range", () => {
+  for (const flags of [[], ["--template", "auto"], ["--template", "path"]]) {
+    it(`init refuses a 10.2 donor before creating a folder (${flags.join(" ") || "default"})`, (t) => {
+      const dir = store(t, [["newer", "10.2.0"]]);
+      const args = flags.map((flag) => (flag === "path" ? join(dir, "newer") : flag));
+      const before = readFileSync(join(dir, "newer", "draft_info.json"), "utf-8");
+      const r = spawnCli(["init", "new", "--drafts", dir, ...args]);
+      assert.equal(r.status, 1, r.stderr);
+      assert.match(r.stderr, /version-boundary.*CapCut 10\.2\.0/s);
+      assert.equal(existsSync(join(dir, "new")), false);
+      assert.equal(existsSync(join(dir, "root_meta_info.json")), false);
+      assert.equal(readFileSync(join(dir, "newer", "draft_info.json"), "utf-8"), before);
+    });
+  }
+
+  it("init still permits a 10.1 seed with its warning", (t) => {
+    const dir = store(t, [["current", "10.1.0"]]);
+    const r = spawnCli(["init", "new", "--drafts", dir]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(appVersion(dir), "10.1.0");
+    assert.match(r.stderr, /WARNING: CapCut 10\.1\.0/);
+  });
+
+  it("init keeps the explicit force-write override for a 10.2 seed", (t) => {
+    const dir = store(t, [["newer", "10.2.0"]]);
+    const r = spawnCli(["init", "new", "--drafts", dir, "--force-write"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(appVersion(dir), "10.2.0");
+    assert.match(r.stderr, /WARNING: CapCut 10\.2\.0/);
+  });
+
   it("compile seeds from the newest supported project and names the one passed over", (t) => {
     const dir = store(t, [
       ["older", "9.3.0"],

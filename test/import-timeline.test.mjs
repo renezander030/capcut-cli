@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { draftToOtio, otioToImportPlan } from "../dist/interchange.js";
@@ -330,6 +330,71 @@ describe("import-timeline (OTIO)", () => {
   });
 
   describe("--into (append onto an existing draft)", () => {
+    for (const reused of [false, true]) {
+      it(`cleans up after a later media refusal and preserves existing assets (reused=${reused})`, (t) => {
+        const source = tmpDraft();
+        const target = tmpDraft();
+        t.after(source.cleanup);
+        t.after(target.cleanup);
+        const media = join(source.dir, "clip.mp4");
+        writeFileSync(media, "media-bytes");
+        const draft = JSON.parse(readFileSync(source.path, "utf-8"));
+        Object.assign(draft, fixtureTracksAndMaterials(media));
+        draft.materials.audios[0].path = media;
+        draft.tracks.reverse(); // Stage audio as well as video before refusing.
+        // The first clip is copied/reused, then the second refers to a folder
+        // and refuses: this exercises cleanup after media staging has begun.
+        draft.materials.videos[1].path = source.dir;
+        writeFileSync(source.path, JSON.stringify(draft));
+        const otioPath = join(source.dir, "cut.otio");
+        assert.equal(spawnCli(["export-timeline", source.path, "--out", otioPath, "--quiet"]).status, 0);
+        const assets = join(target.dir, "assets", "video");
+        mkdirSync(assets, { recursive: true });
+        const unrelated = join(assets, "keep.mp4");
+        writeFileSync(unrelated, "keep");
+        const copied = join(assets, "clip.mp4");
+        if (reused) writeFileSync(copied, "media-bytes");
+        const before = readFileSync(target.path, "utf-8");
+        const r = spawnCli(["import-timeline", otioPath, "--into", target.path]);
+        assert.equal(r.status, 1, r.stderr);
+        assert.match(r.stderr, /regular file/);
+        assert.equal(existsSync(copied), reused);
+        assert.deepEqual(readdirSync(assets).sort(), reused ? ["clip.mp4", "keep.mp4"] : ["keep.mp4"]);
+        assert.deepEqual(readdirSync(join(target.dir, "assets", "audio")), []);
+        if (reused) assert.equal(readFileSync(copied, "utf-8"), "media-bytes");
+        assert.equal(readFileSync(unrelated, "utf-8"), "keep");
+        assert.equal(readFileSync(target.path, "utf-8"), before);
+      });
+    }
+
+    it("refuses an unsupported target before copying media or changing its sidecar", (t) => {
+      const source = tmpDraft();
+      const target = tmpDraft();
+      t.after(source.cleanup);
+      t.after(target.cleanup);
+      const media = join(source.dir, "clip.mp4");
+      writeFileSync(media, "media-bytes");
+      seedFixtureDraft(source, media);
+      const otioPath = join(source.dir, "cut.otio");
+      assert.equal(spawnCli(["export-timeline", source.path, "--out", otioPath, "--quiet"]).status, 0);
+      const draft = JSON.parse(readFileSync(target.path, "utf-8"));
+      draft.platform = { app_source: "cc", app_version: "10.2.0" };
+      draft.last_modified_platform = draft.platform;
+      writeFileSync(target.path, JSON.stringify(draft));
+      const sidecar = join(target.dir, "draft_meta_info.json");
+      writeFileSync(sidecar, JSON.stringify({ draft_materials: [] }));
+      const before = [target.path, sidecar].map((file) => readFileSync(file, "utf-8"));
+      const r = spawnCli(["import-timeline", otioPath, "--into", target.path]);
+      assert.equal(r.status, 1, r.stderr);
+      assert.match(r.stderr, /version-boundary/);
+      assert.deepEqual(
+        [target.path, sidecar].map((file) => readFileSync(file, "utf-8")),
+        before,
+      );
+      assert.equal(existsSync(join(target.dir, "assets")), false);
+      assert.equal(existsSync(`${sidecar}.bak`), false);
+    });
+
     it("appends fresh tracks, never touches existing segments, and de-collides track names", () => {
       const source = tmpDraft();
       const target = tmpDraft();
