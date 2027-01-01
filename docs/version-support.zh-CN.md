@@ -24,7 +24,9 @@ CapCut 和剪映在不断演进一套没有文档记录的本地磁盘 schema。
 | 8.7.0 Windows，已有活动时间线 | 存储选择 fixture-tested；修补版桌面往返待验证 | 活动文档 → 根目录镜像 | [#50](https://github.com/renezander030/capcut-cli/issues/50#issuecomment-5954728670) 的应用创建样本已保存于 `test/fixtures/capcut-8.7-windows-active/`。有效活动指针选择嵌套文档，普通写入同步该时间线与根目录镜像，保留其他时间线。报告者在 8.7.0.3685 上观察到嵌套内容在打开及关闭时获胜；修补版仍需桌面往返测试。此证据仅适用于该 Windows 存储形状，按版本查询的注册表保持原有证据标签。 |
 | 8.7 Windows | reported + synthetic-tested | 适配已发布，真实验证待定 | Issue #35 报告称，对 `draft_content.json` 的修改可能被应用忽略，转而采用 `template-2.tmp` / `draft_meta_info.json`。v0.11 起可发现嵌套/字符串形式的 JSON 时间线信封，会选择更新的存储，同步每一个可读的目标，并提供 `diagnose --bundle` 与 `fixture --out`（一条命令生成脱敏包）。v0.13 新增 `sync-timelines`，用于协调已经漂移的镜像（默认只出计划，`--apply` 才写入）；`diagnose` 会把它列为应对方案。在标记为 fixture-tested 之前，仍需要报告者提供一份真实文件夹。 |
 | 9.x | expected-compatible | 未验证 | `common_masks` 可能与旧版蒙版字段共存。请使用 `version`、`diagnose` 和 `migrate`；不要把这一行视为桌面应用层面的验证。 |
-| 10.x（Mac 与 Windows） | reported | 写入被护栏拦截 | 据报告，新版本会把工具写入的草稿判定为已损坏（「内容已损坏」；pyJianYingDraft#177、#194 对应剪映 10.8 上的同类问题；Mac 主文件据报告为 `draft_info.json`，Jianying-CapCut2XML#4）。目前没有 fixture；修改类命令在没有 `--force-write` 时会拒绝执行。欢迎提供 fixture —— 见下方「写入时版本护栏」一节。 |
+| 9.9.0（国际版，macOS） | reported | 未测试 | 另一工具写入全部四份时间线副本的修改可以打开、可继续编辑，并在保存和重新打开后保留（[#191](https://github.com/renezander030/capcut-cli/issues/191)）。尚无使用本 CLI 的往返报告。 |
+| 10.0 与 10.1（国际版） | reported：存储结构 | 未测试，写入时警告 | 据报告，Windows 上由应用保存的 10.0.0 与 10.1.0.4336 项目是明文，schema 整数仍为 360000，文件布局与 9.x 相同（[#252](https://github.com/renezander030/capcut-cli/issues/252)）。这只是只读检查：尚无工具写入的 10.x 项目能在应用中打开的报告，macOS 也没有报告。**对 10.0 与 10.1 的写入尚未得到证实。** 修改类命令会写入并打印警告，每次写入前的内容都会保留，可用 `capcut restore` 恢复。 |
+| 10.2 及更高版本 | none | 写入被护栏拦截 | CapCut 尚无报告。最接近的报告来自剪映：macOS 上的剪映 10.3 提示工具写入的草稿「内容已损坏」（[pyJianYingDraft#177](https://github.com/GuanYixuan/pyJianYingDraft/issues/177)）。目前没有 fixture；修改类命令在没有 `--force-write` 时会拒绝执行。欢迎提供 fixture —— 见下方「写入时版本护栏」一节。 |
 
 不存在笼统的「6.x–9.x 已测试」这种说法。只有已提交 fixture 的版本才能标注这个标签。`capcut version` 的注册表与本表一致：6.2.8 报告为 `fixture-tested`，8.7.0 为 `synthetic-tested`，而 6.5.0/7.0.0/8.0.0/9.0.0 报告为 `untested` + `expected-compatible`，而非一个「已测试」的结论。
 
@@ -55,10 +57,11 @@ CapCut 和剪映在不断演进一套没有文档记录的本地磁盘 schema。
 | 条件 | 动作 |
 |---|---|
 | 剪映有效版本 >= 6.0（加密草稿时代） | 拒绝 |
-| CapCut 有效版本超出已知范围（> 9.x） | 拒绝 |
+| CapCut 有效版本超出已知范围（> 10.1） | 拒绝 |
 | 顶层 `version` schema 整数 > 360000 | 拒绝 |
 | 携带版本标记的未识别 `app_source`——或完全没有 `app_source`，但通过 `last_modified_platform` 或某个同级文件得到了有效应用版本 | 警告后写入 |
 | 顶层 `version` schema 整数早于 360000 | 警告后写入 |
+| CapCut 有效版本为 10.0 或 10.1（仅检查过应用保存的项目，没有往返报告） | 警告后写入 |
 | 其余所有情况——包括没有任何标记的、由 CLI 创建的草稿 | 正常写入 |
 
 360000 这个 schema 整数边界，是在一份脱敏参考语料库中，所有已知真实 CapCut 8.x fixture 里观察到的共同常量。证据等级：**reported**——这些 fixture 并未提交在本仓库中，因此更大的数值只说明「这是一个本仓库尚无证据的世代」，而不是一个已验证的不兼容结论。

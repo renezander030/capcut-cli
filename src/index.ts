@@ -4169,7 +4169,8 @@ function cmdVersion(draft: Draft, filePath: string, flags: Flags): void {
   else if (store.nestedTimelines.length > 0) v.support.notes.push(NESTED_TIMELINES_MODERN_ACTION);
   if (flags.human) {
     console.log(`App:          ${v.app}${v.app_source !== "unknown" ? ` (${v.app_source})` : ""}`);
-    console.log(`Version:      ${v.app_version ?? "(unknown)"}`);
+    const madeIn = v.app_version && v.app_version !== v.effective_app_version ? ` (made in ${v.app_version})` : "";
+    console.log(`Version:      ${v.effective_app_version ?? "(unknown)"}${madeIn}`);
     console.log(`OS:           ${v.os ?? "(unknown)"}`);
     console.log(`Support:      ${v.support.status}`);
     console.log(`Evidence:     ${v.support.evidence}`);

@@ -4,8 +4,20 @@ All notable changes to capcut-cli are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.39.5] - 2027-01-01
+
+The CapCut 10.0 and 10.1 report is by [@arditiyanto-rgb](https://github.com/arditiyanto-rgb) and the 9.9.0 report by [@ORISBIT](https://github.com/ORISBIT).
+
+### Added
+
+- CapCut 10.0 and 10.1 projects can be edited without `--force-write`. They are plaintext with the same schema number and file layout as 9.x, but no edited one is reported to open in the app yet, so each write prints a warning. A new draft in a folder that holds such a project is built from it. 10.2 and later are still refused (#252).
+- `capcut version` names the reports for 9.9.0, 10.0.0 and 10.1.0. All three stay `untested` (#191, #252).
+- `capcut version` has a new field, `effective_app_version`: the newest CapCut version that saved the project. Its support status now follows that version, and `app_version` stays the version the project was made with (#252).
+
 ### Fixed
 
+- The refusal for a CapCut version without evidence names the test that would open it (#252).
+- `diagnose` reports the newest CapCut version that saved the project. A project made in 9.9.0 and last saved in 10.1.0 was shown as 9.9.0, while the write guard judged it as 10.1.0 (#252).
 - `tts` and `dub` accept a TTS command that exits 0 and writes its audio without reading all of its stdin. It was refused with "TTS command failed (... EPIPE)", now and then for short texts on macOS and always for long ones.
 - `import-timeline` reads `Clip.2`, the clip format OpenTimelineIO has written by default since 0.15, and uses the clip's active media reference. Before, every such clip was reported as unsupported, and the imported draft had no clips.
 - `export --batch` ends with exit code 1 when its result has `ok: false`: a draft failed, the folder holds no drafts, or the system cannot run CapCut. It always ended with 0, so scripts and `serve` took a failed export for a success. The JSON is unchanged, and `--dry-run` on a folder with drafts still ends with 0.

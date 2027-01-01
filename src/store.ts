@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { stripBom } from "./bom.js";
 import type { Draft } from "./draft.js";
 import { referencedMedia } from "./materials-register.js";
-import { assessWriteSafety, atLeast, isPreRelease } from "./version.js";
+import { assessWriteSafety, atLeast, effectiveAppVersion, isPreRelease } from "./version.js";
 
 const STANDARD_FILES = ["draft_content.json", "draft_info.json", "draft_meta_info.json", "template-2.tmp"] as const;
 
@@ -1340,6 +1340,8 @@ export function diagnoseDraftStore(input: string, options: DraftStoreOptions = {
   const actions: string[] = [];
   if (safety?.action === "refuse") {
     actions.push(`Version boundary: mutating commands will refuse without --force-write. ${safety.reasons.join(" ")}`);
+  } else if (safety?.action === "warn") {
+    actions.push(`Mutating commands will write with a warning. ${safety.reasons.join(" ")}`);
   }
   if (store.diverged)
     actions.push(
@@ -1390,7 +1392,8 @@ export function diagnoseDraftStore(input: string, options: DraftStoreOptions = {
     ok: !store.diverged,
     project_dir: "<project>",
     canonical: store.canonical.name,
-    version: store.version,
+    // The version the write guard judges: a project made in 9.9.0 and last saved in 10.1.0 reads 10.1.0.
+    version: store.canonical.draft ? effectiveAppVersion(store.canonical.draft, store.version) : store.version,
     modern_storage: store.modernStorage,
     diverged: store.diverged,
     layout: store.layout,
@@ -1417,7 +1420,7 @@ export function diagnoseDraftStore(input: string, options: DraftStoreOptions = {
       timeline_hash: candidate.timelineHash,
       tracks: candidate.draft?.tracks.length,
       segments: candidate.draft?.tracks.reduce((sum, track) => sum + track.segments.length, 0),
-      app_version: candidate.draft?.platform?.app_version ?? null,
+      app_version: candidate.draft ? effectiveAppVersion(candidate.draft) : null,
       error: candidate.error,
     })),
     next_actions: actions,

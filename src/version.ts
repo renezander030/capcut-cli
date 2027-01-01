@@ -8,7 +8,10 @@ export type SupportEvidence = "fixture-tested" | "synthetic-tested" | "reported"
 export interface VersionInfo {
   app: "CapCut" | "JianYing" | "unknown";
   app_source: AppSource;
+  /** The app version the project was made with (`platform`). */
   app_version: string | null;
+  /** Newest version among `platform` and `last_modified_platform`: what `support` and the write guard judge. */
+  effective_app_version: string | null;
   os: string | null;
   schema: {
     /** Which mask material array variant(s) hold entries: `mask` = legacy
@@ -48,16 +51,21 @@ interface VersionRegistryEntry {
   supported: Array<{ version: string; evidence: SupportEvidence; source?: string }>;
   /** Schema inspection suggests compatibility; no committed fixture. */
   expected_compatible: string[];
-  /** Builds where only a tool-written draft opening is reported: no round trip (edit, save, reopen), so untested. */
-  opens_reported: Array<{ version: string; source: string }>;
+  /** First version the CLI writes only with a warning: its projects are known from app-saved copies alone. */
+  write_unverified_from?: string;
+  /** Builds with a report that stops short of a round trip with this CLI, so untested: what it found, what is missing. */
+  reported_untested: Array<{ version: string; source: string; finding: string; missing: string }>;
   /** Structured known-broken boundaries: any version >= min matches. */
   broken: Array<{ min: string; reason: string }>;
 }
 
 const SUPPORTED_APP_VERSIONS: Record<AppSource, VersionRegistryEntry> = {
   cc: {
-    range: "6.x — 9.x",
-    ceiling: "9.99",
+    range: "6.x — 9.x; 10.0 and 10.1 with a warning",
+    ceiling: "10.1.99",
+    // #252: app-saved 10.0.0 and 10.1.0 projects are plaintext with the same schema integer and file layout as 9.x,
+    // but nobody has reported the app opening a 10.x project after a tool wrote to it.
+    write_unverified_from: "10.0",
     supported: [
       { version: "6.2.8", evidence: "fixture-tested" },
       // Committed synthetic fixture (test/fixtures/capcut-8.7-windows). A real
@@ -67,8 +75,27 @@ const SUPPORTED_APP_VERSIONS: Record<AppSource, VersionRegistryEntry> = {
       { version: "9.5.0", evidence: "reported", source: "https://github.com/renezander030/capcut-cli/issues/50" },
     ],
     expected_compatible: ["6.5.0", "7.0.0", "8.0.0", "9.0.0"],
-    // A compiled example draft opens in 9.8.0.4213 on Windows; no round trip is reported.
-    opens_reported: [{ version: "9.8.0", source: "https://github.com/renezander030/capcut-cli/pull/178" }],
+    reported_untested: [
+      {
+        version: "9.8.0",
+        source: "https://github.com/renezander030/capcut-cli/pull/178",
+        finding: "a compiled draft is reported to open",
+        missing: "no round trip (edit, save, reopen) is reported",
+      },
+      {
+        version: "9.9.0",
+        source: "https://github.com/renezander030/capcut-cli/issues/191",
+        finding:
+          "edits written by another tool into every timeline copy are reported to survive save and reopen (macOS)",
+        missing: "no round trip with this CLI is reported",
+      },
+      ...["10.0.0", "10.1.0"].map((version) => ({
+        version,
+        source: "https://github.com/renezander030/capcut-cli/issues/252",
+        finding: "app-saved projects are reported as plaintext with the 9.x schema integer and file layout (Windows)",
+        missing: "no tool-written project is reported to open",
+      })),
+    ],
     broken: [],
   },
   lv: {
@@ -76,7 +103,7 @@ const SUPPORTED_APP_VERSIONS: Record<AppSource, VersionRegistryEntry> = {
     ceiling: "5.99",
     supported: [{ version: "5.9.0", evidence: "reported" }],
     expected_compatible: [],
-    opens_reported: [],
+    reported_untested: [],
     broken: [{ min: "6.0", reason: "encrypted draft_content.json era — see `capcut decrypt`" }],
   },
   unknown: {
@@ -84,7 +111,7 @@ const SUPPORTED_APP_VERSIONS: Record<AppSource, VersionRegistryEntry> = {
     ceiling: null,
     supported: [],
     expected_compatible: [],
-    opens_reported: [],
+    reported_untested: [],
     broken: [],
   },
 };
@@ -180,18 +207,34 @@ export interface WriteSafety {
   };
 }
 
-const FIXTURE_CTA =
+const FIXTURE_ASK =
   "If this project opens fine in your app, run `capcut fixture <project> --out <dir>` to build a redacted bundle " +
-  "and attach it to an issue so this version can move to fixture-tested; or pass --force-write to write anyway.";
+  "and attach it to an issue so this version can move to fixture-tested";
+const FIXTURE_CTA = `${FIXTURE_ASK}; or pass --force-write to write anyway.`;
+
+/**
+ * Numeric max of every version marker in reach: the draft's own platform,
+ * whoever wrote it last, and the newest sibling file (`storeVersion`).
+ */
+export function effectiveAppVersion(draft: Draft, storeVersion: string | null = null): string | null {
+  const last = (draft as Record<string, unknown>).last_modified_platform as
+    | { app_version?: unknown }
+    | null
+    | undefined;
+  const candidates = [draft.platform?.app_version, last?.app_version, storeVersion].filter(
+    (value): value is string => typeof value === "string" && versionTuple(value).length > 0,
+  );
+  return candidates.sort((a, b) => (atLeast(a, b) ? -1 : 1))[0] ?? null;
+}
 
 /**
  * Write-time version boundary (mined pain: NEW app builds reject tool-written
  * drafts as "content corrupted" / 内容已损坏, and no version marker was checked
  * at write time). Refuses when the draft's detected version or schema
  * generation is beyond the registry's evidence or known-broken; warns on
- * unrecognized-but-marked sources and old schema generations. Markerless
- * drafts (`capcut create` output has no platform and no top-level `version`)
- * never trigger — every marker is optional.
+ * versions known only from app-saved projects, on unrecognized-but-marked
+ * sources and on old schema generations. Markerless drafts (`capcut create`
+ * output has no platform and no top-level `version`) never trigger — every marker is optional.
  *
  * `storeVersion` is the max app_version across the project's readable sibling
  * files, so a mirror written by a newer app build trips the guard too. Pass
@@ -201,19 +244,8 @@ export function assessWriteSafety(draft: Draft, storeVersion: string | null): Wr
   const platform = draft.platform;
   const rawSource = platform?.app_source;
   const app_source: AppSource = rawSource === "cc" ? "cc" : rawSource === "lv" ? "lv" : "unknown";
-  const last = (draft as Record<string, unknown>).last_modified_platform as
-    | { app_version?: unknown }
-    | null
-    | undefined;
-  const lastVersion = typeof last?.app_version === "string" ? last.app_version : null;
   const schema_int = schemaInt(draft);
-
-  // Effective version = numeric max of every marker in reach: the draft's own
-  // platform, whoever wrote it last, and the newest sibling file.
-  const candidates = [platform?.app_version ?? null, lastVersion, storeVersion].filter(
-    (value): value is string => typeof value === "string" && versionTuple(value).length > 0,
-  );
-  const app_version = candidates.sort((a, b) => (atLeast(a, b) ? -1 : 1))[0] ?? null;
+  const app_version = effectiveAppVersion(draft, storeVersion);
 
   const registry = SUPPORTED_APP_VERSIONS[app_source];
   const { broken: brokenMatch, beyondCeiling } = registryVerdict(registry, app_version);
@@ -236,8 +268,10 @@ export function assessWriteSafety(draft: Draft, storeVersion: string | null): Wr
       action: "refuse",
       reasons: [
         `${app_source === "cc" ? "CapCut" : "JianYing"} ${app_version} is newer than any version this CLI has evidence for ` +
-          `(supported range ${registry.range}). New builds are reported to reject tool-written drafts as corrupted.`,
-        FIXTURE_CTA,
+          `(supported range ${registry.range}): nobody has reported this version opening a project after a tool wrote to it.`,
+        "To test it, make a scratch project in the app and close the app. Edit the project once with --force-write, then " +
+          "run `capcut sync-timelines <project> --nested --apply`. Open it in the app, save and reopen. Then attach " +
+          "`capcut fixture <project> --out <dir>` and what you saw to an issue.",
       ],
       detected,
     };
@@ -271,8 +305,15 @@ export function assessWriteSafety(draft: Draft, storeVersion: string | null): Wr
   if (schema_int !== null && schema_int < KNOWN_SCHEMA_INT_MAX) {
     reasons.push(`Older schema generation ${schema_int} — round-trip untested.`);
   }
+  if (registry.write_unverified_from && app_version !== null && atLeast(app_version, registry.write_unverified_from)) {
+    reasons.push(
+      `CapCut ${app_version}: projects from this version are readable here, but no tool-written one is reported to open ` +
+        "in the app yet. The content from before this write is kept: `capcut restore <project>` brings it back. If the " +
+        "project has a Timelines/ folder, run `capcut sync-timelines <project> --nested --apply` after a write or a restore.",
+    );
+  }
   if (reasons.length > 0) {
-    return { action: "warn", reasons: [...reasons, FIXTURE_CTA], detected };
+    return { action: "warn", reasons: [...reasons, `${FIXTURE_ASK}.`], detected };
   }
   return { action: "ok", reasons: [], detected };
 }
@@ -291,7 +332,12 @@ export function detectVersion(draft: Draft): VersionInfo {
   const last_modified_platform = (draft as Record<string, unknown>).last_modified_platform ?? null;
   const schema_int = schemaInt(draft);
 
-  const support = assessSupport(app_source, app_version);
+  // Write-guard preview (draft-only; no store discovery here), so
+  // `capcut version` answers "will a write be allowed?" without attempting one.
+  const safety = assessWriteSafety(draft, null);
+  const effective_app_version = safety.detected.app_version;
+
+  const support = assessSupport(app_source, effective_app_version);
   if (mask_field === "common_masks") {
     support.notes.push(
       "Draft uses `common_masks` (JianYing 9.6+ era) — `mask` follows the populated variant, so new masks land there too",
@@ -303,37 +349,37 @@ export function detectVersion(draft: Draft): VersionInfo {
         "one; consolidate with `capcut migrate --from <ver> --to <ver>` (lint reports which arrays are populated)",
     );
   }
-  if (isPreRelease(app_version)) {
+  if (isPreRelease(effective_app_version)) {
     // Surface the marker the version comparison drops, so a bug report carries
     // the distinction instead of it being flattened before anyone reads it (#102).
     support.notes.push(
-      `${app_version} is a pre-release build — version comparisons treat it as ${versionTuple(app_version).join(".")}, ` +
+      `${effective_app_version} is a pre-release build — version comparisons treat it as ${versionTuple(effective_app_version).join(".")}, ` +
         "and guidance derived from release-build evidence is withheld rather than extended to it",
     );
   }
-  if (app_source === "lv" && app_version && !app_version.startsWith("5.9")) {
+  if (app_source === "lv" && effective_app_version && !effective_app_version.startsWith("5.9")) {
     // Never downgrade a structured known-broken verdict to untested.
     if (support.status !== "known-broken") support.status = "untested";
-    support.notes.push(`JianYing ${app_version} is post-5.9 — likely encrypted; pinning to 5.9 strongly recommended`);
-    if (atLeast(app_version, "11.0")) {
+    support.notes.push(
+      `JianYing ${effective_app_version} is post-5.9 — likely encrypted; pinning to 5.9 strongly recommended`,
+    );
+    if (atLeast(effective_app_version, "11.0")) {
       // Reported: a new plaintext draft written by a tool opens in 11.4 and 11.8, and the app encrypts it on save.
       support.notes.push(
-        `JianYing ${app_version} is write-only for tools: a new plaintext draft opens and the app encrypts it on save ` +
+        `JianYing ${effective_app_version} is write-only for tools: a new plaintext draft opens and the app encrypts it on save ` +
           "(https://github.com/YeJe-cpu/easy-jianying/issues/1, https://github.com/GuanYixuan/pyJianYingDraft/issues/198); " +
           "an existing 11.x draft cannot be read or edited here because it is encrypted",
       );
     }
   }
 
-  // Write-guard preview (draft-only; no store discovery here), so
-  // `capcut version` answers "will a write be allowed?" without attempting one.
-  const safety = assessWriteSafety(draft, null);
   for (const reason of safety.reasons) support.notes.push(reason);
 
   return {
     app,
     app_source,
     app_version,
+    effective_app_version,
     os,
     schema: { mask_field, has_text_ranges, has_audio_fades, new_version_field, last_modified_platform, schema_int },
     support: {
@@ -399,11 +445,11 @@ function assessSupport(
     }
     return { status: "supported", evidence: supportedMatch.evidence, notes };
   }
-  const opensMatch = matrix.opens_reported.find((entry) => entry.version === app_version);
-  if (opensMatch) {
+  const reportedMatch = matrix.reported_untested.find((entry) => entry.version === app_version);
+  if (reportedMatch) {
     notes.push(
-      `Version ${app_version}: a compiled draft is reported to open (${opensMatch.source}); no round trip (edit, save, ` +
-        "reopen) is reported, so it is not called supported",
+      `Version ${app_version}: ${reportedMatch.finding} (${reportedMatch.source}); ${reportedMatch.missing}, so it is ` +
+        "not called supported",
     );
     return { status: "untested", evidence: "reported", notes };
   }

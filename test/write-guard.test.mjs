@@ -87,6 +87,42 @@ describe("write-time version guard", () => {
     assert.ok(!existsSync(`${f.path}.bak`));
   });
 
+  it("writes a 10.0 or 10.1 project with a WARNING, and refuses from 10.2 on", () => {
+    for (const app_version of ["10.0.0", "10.1.0", "10.1.5"]) {
+      const f = project(baseDraft({ platform: { app_source: "cc", app_version, os: "windows" }, version: 360000 }));
+      after(f.cleanup);
+      const r = spawnCli(["add-text", f.dir, "0", "2s", "hello"]);
+      assert.equal(r.status, 0, `${app_version}: ${r.stderr}`);
+      assert.ok(r.stderr.includes(`WARNING: CapCut ${app_version}`), r.stderr);
+      assert.doesNotMatch(r.stderr, /--force-write/, "a write that went through must not ask for --force-write");
+      assert.equal(JSON.parse(readFileSync(f.path, "utf-8")).tracks.length, 1);
+    }
+    const newerSchema = { platform: { app_source: "cc", app_version: "10.1.0", os: "windows" }, version: 360001 };
+    const next = { platform: { app_source: "cc", app_version: "10.2.0", os: "windows" }, version: 360000 };
+    for (const extra of [newerSchema, next]) {
+      const f = project(baseDraft(extra));
+      after(f.cleanup);
+      const before = readFileSync(f.path, "utf-8");
+      const r = spawnCli(["add-text", f.dir, "0", "2s", "hello"]);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /version-boundary/);
+      assert.match(r.stderr, /--force-write/);
+      assert.match(r.stderr, /capcut fixture/);
+      assert.equal(readFileSync(f.path, "utf-8"), before);
+    }
+  });
+
+  it("warns on a 9.9.0 project that 10.1.0 saved last", () => {
+    const platform = { app_source: "cc", app_version: "9.9.0", os: "windows" };
+    const f = project(
+      baseDraft({ platform, last_modified_platform: { ...platform, app_version: "10.1.0" }, version: 360000 }),
+    );
+    after(f.cleanup);
+    const r = spawnCli(["add-text", f.dir, "0", "2s", "hello"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /WARNING: CapCut 10\.1\.0/);
+  });
+
   it("refuses a plaintext JianYing >= 6.0 draft (encrypted era) unless --force-write", () => {
     const f = project(baseDraft({ platform: { app_source: "lv", app_version: "6.0.0", os: "windows" } }));
     after(f.cleanup);
