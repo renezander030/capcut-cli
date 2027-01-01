@@ -22,7 +22,7 @@ import { assessMediaRegistrationAt } from "./store.js";
 import { rangesLookDoubled, repairDoubledRanges } from "./text-offsets.js";
 import { quantizeToFrame } from "./time.js";
 import { allUserEnumIds } from "./user-enums.js";
-import { atLeast } from "./version.js";
+import { atLeast, ownAppVersion } from "./version.js";
 
 export type { CaptionScript, ScriptLimit, ScriptLimits } from "./script.js";
 // The script detection and its limit table live in script.ts (caption shares
@@ -1061,7 +1061,7 @@ export function lintDraft(draft: Draft, opts: LintOptions = DEFAULT_LINT_OPTIONS
       fixable: FIXABLE_CODES.has("mask-field-mismatch"),
     });
   } else if (populatedMaskVariants.length === 1 && draft.platform?.app_source === "lv") {
-    const version = draft.platform.app_version ?? null;
+    const version = ownAppVersion(draft);
     const actual = populatedMaskVariants[0];
     if (version) {
       const expected = jianyingMaskField(version);

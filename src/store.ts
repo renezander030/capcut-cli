@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { stripBom } from "./bom.js";
 import type { Draft } from "./draft.js";
 import { referencedMedia } from "./materials-register.js";
-import { assessWriteSafety, atLeast, effectiveAppVersion, isPreRelease } from "./version.js";
+import { assessWriteSafety, atLeast, isPreRelease, newestVersionEvidence, type VersionEvidence } from "./version.js";
 
 const STANDARD_FILES = ["draft_content.json", "draft_info.json", "draft_meta_info.json", "template-2.tmp"] as const;
 
@@ -63,7 +63,10 @@ export interface DraftStore {
   canonical: DraftCandidate;
   targets: DraftCandidate[];
   candidates: DraftCandidate[];
+  /** Newest `platform.app_version` of the targets. Decides which files are read and written, never whether a write is safe. */
   version: string | null;
+  /** What the write guard judges: the newest markers of every readable copy, those under Timelines/ included. */
+  evidence: VersionEvidence;
   modernStorage: boolean;
   diverged: boolean;
   layout: DraftStoreLayout;
@@ -529,9 +532,58 @@ export function assertActiveTimelineUnchanged(store: DraftStore): void {
   }
 }
 
-/** Newest app version any readable timeline in the set declares, or null when
- * none carries a marker. The store's version evidence covers every sibling, so
- * a mirror written by a newer build raises it. */
+/**
+ * Whether `dir` is a project, and not just a folder that holds a drafts folder
+ * called Timelines. A timeline document counts even when it cannot be read: the
+ * app encrypts some. draft_meta_info.json counts only with a timeline in it.
+ */
+function isProjectRoot(dir: string): boolean {
+  if (existsSync(join(dir, "Timelines", "project.json"))) return true;
+  if (STANDARD_FILES.some((name) => name !== "draft_meta_info.json" && existsSync(join(dir, name)))) return true;
+  try {
+    return parseCandidate(join(dir, "draft_meta_info.json")).draft !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Newest markers across every readable copy of the project: the store's own
+ * targets plus the copies it does not write, at the root and under Timelines/.
+ * The targets' markers are taken here and now: a command edits the very draft a
+ * target holds (`loadDraft`), and `migrate --like` replaces its markers. The
+ * other copies are read on first use, so commands that never ask pay nothing;
+ * no command changes those files before the guard has run.
+ */
+function projectEvidence(storeDir: string, targets: DraftCandidate[]): () => VersionEvidence {
+  const readable = targets.map((target) => target.draft).filter((draft): draft is Draft => draft !== null);
+  const held = newestVersionEvidence(readable, { made_version: highestVersion(targets) });
+  let evidence: VersionEvidence | null = null;
+  return () => {
+    if (evidence) return evidence;
+    // A nested document addressed by its own path has its folder as the store; the project is two levels up.
+    const above = dirname(dirname(storeDir));
+    const root = basename(dirname(storeDir)) === "Timelines" && isProjectRoot(above) ? above : storeDir;
+    const known = new Set(targets.map((target) => resolve(target.path)));
+    const others: Draft[] = [];
+    for (const name of [...STANDARD_FILES, ...nestedSyncDocPaths(root)]) {
+      const path = resolve(root, name);
+      if (known.has(path)) continue;
+      try {
+        const { draft } = parseCandidate(path);
+        if (draft) others.push(draft);
+      } catch {
+        // A copy that cannot be read carries no marker.
+      }
+    }
+    evidence = newestVersionEvidence(others, held);
+    return evidence;
+  };
+}
+
+/** Newest `platform.app_version` in the set, or null when none carries one.
+ * This picks the storage generation and the canonical file; the write guard
+ * reads `DraftStore.evidence` instead. */
 function highestVersion(parseable: DraftCandidate[]): string | null {
   const versions = parseable
     .map((candidate) => candidate.draft?.platform?.app_version)
@@ -607,12 +659,16 @@ function discoverStore(input: string, nestedRoot: boolean, explicit = false): Dr
   // pre-8.7 stores: the claim is specific to CapCut 7.x, and >= 8.7 storage
   // keeps its established template-2.tmp selection and layout value.
   const nested = detectNestedTimelines(projectDir);
+  const evidence = projectEvidence(projectDir, parseable);
   return {
     projectDir,
     canonical,
     targets: parseable,
     candidates,
     version,
+    get evidence(): VersionEvidence {
+      return evidence();
+    },
     modernStorage,
     ...(selection ? { activeTimeline: selection.active } : {}),
     // Getter so the timeline hashes it compares stay unforced: only `diagnose`
@@ -719,12 +775,16 @@ export function storeAfterWrite(
   const modernStorage = atLeast(version, "8.7");
   const contentReadable = targets.some((candidate) => candidate.name === "draft_content.json");
   const infoReadable = targets.some((candidate) => candidate.name === "draft_info.json");
+  const evidence = projectEvidence(store.projectDir, targets);
   return {
     projectDir: store.projectDir,
     canonical: targets.find((candidate) => candidate.path === store.canonical.path) ?? refresh(store.canonical),
     targets,
     candidates,
     version,
+    get evidence(): VersionEvidence {
+      return evidence();
+    },
     modernStorage,
     ...(store.activeTimeline ? { activeTimeline: store.activeTimeline } : {}),
     get diverged(): boolean {
@@ -1218,7 +1278,7 @@ export function planTimelineSync(
       project_dir: store.projectDir,
       canonical: canonical.name,
       canonical_path: canonical.path,
-      version: store.version,
+      version: store.evidence.app_version,
       modern_storage: store.modernStorage,
       layout: store.layout,
       canonical_note: canonicalNote,
@@ -1336,7 +1396,7 @@ export function assessMediaRegistrationAt(draft: Draft, projectDir: string): Med
 export function diagnoseDraftStore(input: string, options: DraftStoreOptions = {}): DraftStoreReport {
   const store = discoverDraftStore(input, options);
   const running = editorProcesses();
-  const safety = store.canonical.draft ? assessWriteSafety(store.canonical.draft, store.version) : null;
+  const safety = store.canonical.draft ? assessWriteSafety(store.canonical.draft, store.evidence) : null;
   const actions: string[] = [];
   if (safety?.action === "refuse") {
     actions.push(`Version boundary: mutating commands will refuse without --force-write. ${safety.reasons.join(" ")}`);
@@ -1393,7 +1453,7 @@ export function diagnoseDraftStore(input: string, options: DraftStoreOptions = {
     project_dir: "<project>",
     canonical: store.canonical.name,
     // The version the write guard judges: a project made in 9.9.0 and last saved in 10.1.0 reads 10.1.0.
-    version: store.canonical.draft ? effectiveAppVersion(store.canonical.draft, store.version) : store.version,
+    version: store.evidence.app_version,
     modern_storage: store.modernStorage,
     diverged: store.diverged,
     layout: store.layout,
@@ -1420,7 +1480,7 @@ export function diagnoseDraftStore(input: string, options: DraftStoreOptions = {
       timeline_hash: candidate.timelineHash,
       tracks: candidate.draft?.tracks.length,
       segments: candidate.draft?.tracks.reduce((sum, track) => sum + track.segments.length, 0),
-      app_version: candidate.draft ? effectiveAppVersion(candidate.draft) : null,
+      app_version: candidate.draft ? newestVersionEvidence([candidate.draft]).app_version : null,
       error: candidate.error,
     })),
     next_actions: actions,

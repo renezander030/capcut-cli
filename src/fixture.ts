@@ -30,7 +30,7 @@ import type { Draft } from "./draft.js";
 import { type AnonymizationCounts, BundleAnonymizer } from "./fixture-anonymize.js";
 import { MASK_FIELD_NAMES } from "./mask-fields.js";
 import { diagnoseDraftStore, discoverDraftStore, parseCandidate } from "./store.js";
-import { detectVersion, effectiveAppVersion } from "./version.js";
+import { detectVersion } from "./version.js";
 
 // Only the timeline envelopes are bundled — never assets/ media.
 const TIMELINE_FILES = ["draft_content.json", "draft_info.json", "draft_meta_info.json", "template-2.tmp"];
@@ -529,7 +529,13 @@ function writeDraftBundle(
   writeFileSync(join(out, "diagnose.json"), `${JSON.stringify(reportOut, null, 2)}\n`, "utf-8");
   writeFileSync(
     join(out, "README.md"),
-    reporterReadme(store.version, store.modernStorage, store.nestedTimelines, maskEvidenceFound, anonymizer !== null),
+    reporterReadme(
+      store.evidence.app_version,
+      store.modernStorage,
+      store.nestedTimelines,
+      maskEvidenceFound,
+      anonymizer !== null,
+    ),
     "utf-8",
   );
 
@@ -550,7 +556,7 @@ function writeDraftBundle(
     ok: true,
     source_dir: safeSourceDir,
     out_dir: safeOutDir,
-    version: store.version,
+    version: store.evidence.app_version,
     modern_storage: store.modernStorage,
     files,
     redaction_kinds: tally,
@@ -821,7 +827,7 @@ export function buildNestedTimelinesEvidence(input: string): NestedTimelinesEvid
       "draft carries, and a root-vs-nested content comparison (counts and hashes only). To produce the deciding " +
       "before/after: run an edit command that reports success, then run `capcut diagnose <project> --bundle " +
       "<report.json>` again and compare the nested document's hashes.",
-    app_version: store.canonical.draft ? effectiveAppVersion(store.canonical.draft, store.version) : null,
+    app_version: store.evidence.app_version,
     os: info?.os ?? null,
     timelines_project_json: pointer,
     redaction_kinds: tally,

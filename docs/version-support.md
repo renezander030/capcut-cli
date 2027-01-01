@@ -58,14 +58,15 @@ Writes use same-directory temporary files, fsync, and rename. Before committing,
 
 ## Write-time version guard
 
-Every mutating command (the `saveDraft` path, plus `sync-timelines --apply`, which writes mirrors directly) assesses the draft's version markers before writing. The effective version is the numeric max of `platform.app_version`, `last_modified_platform.app_version`, and the newest readable sibling file, so a mirror written by a newer app build trips the guard too. First matching row wins; a missing or unparseable marker simply never triggers its row:
+Every mutating command (the `saveDraft` path, plus `sync-timelines --apply`, which writes mirrors directly) assesses the draft's version markers before writing. It reads `platform.app_version`, `last_modified_platform.app_version` and the schema integer of every readable copy, at the project root and under `Timelines/`. Each copy is judged by the app that saved it. A version without an app name counts for the app the main copy names. One copy saved by a newer app build trips the guard wherever it sits. First matching row wins; a missing or unparseable marker simply never triggers its row:
 
 | Condition | Action |
 |---|---|
 | JianYing effective version >= 6.0 (encrypted-draft era) | refuse |
 | CapCut effective version beyond the known range (> 10.1) | refuse |
-| Top-level `version` schema integer > 360000 | refuse |
-| Unrecognized `app_source` that carries version markers — or no `app_source` at all while an effective app version arrives via `last_modified_platform` or a sibling file | warn, then write |
+| CapCut or JianYing project with a root copy made in another app, or a main copy last saved by one, at a version above the range written without a warning | refuse |
+| Top-level `version` schema integer > 360000 in any copy | refuse |
+| Unrecognized `app_source` in any copy — or no `app_source` at all while an effective app version within the known range arrives via `last_modified_platform` or a sibling file | warn, then write |
 | Top-level `version` schema integer older than 360000 | warn, then write |
 | CapCut effective version 10.0 or 10.1 (app-saved projects inspected, no round trip reported) | warn, then write |
 | Everything else — including markerless CLI-created drafts | write normally |
@@ -108,7 +109,7 @@ macOS:
 
 ## Schema feature detection
 
-`capcut version` reports `app_version`, the version the project was made with, and `effective_app_version`, the newest version that saved it. Support status and the write guard follow the second. It also reports:
+`capcut version` reports `app_version`, the version the project was made with, and `effective_app_version`, the newest version that saved any of its copies. Support status and the write guard follow the second. It also reports:
 
 | Flag | Meaning |
 |---|---|

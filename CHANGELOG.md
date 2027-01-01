@@ -16,6 +16,10 @@ The CapCut 10.0 and 10.1 report is by [@arditiyanto-rgb](https://github.com/ardi
 
 ### Fixed
 
+- The write guard judges every readable copy in a project, also those under `Timelines/`, by the app and version that saved it and by its schema number. One copy from a CapCut beyond the supported range was overwritten when the copy the CLI reads looked older. `diagnose`, `version` and `--dry-run` give the same verdict (#252).
+- A project whose main copy names no app is refused when another copy was saved by such a CapCut. It was written with a warning (#252).
+- A copy that names an app the CLI does not know is written over with a warning, whichever copy names it. Only the copy the CLI reads gave one before (#252).
+- A CapCut project with a copy saved by JianYing 6.0 or later is refused, as JianYing projects of that age already are (#252).
 - The refusal for a CapCut version without evidence names the test that would open it (#252).
 - `diagnose` reports the newest CapCut version that saved the project. A project made in 9.9.0 and last saved in 10.1.0 was shown as 9.9.0, while the write guard judged it as 10.1.0 (#252).
 - `tts` and `dub` accept a TTS command that exits 0 and writes its audio without reading all of its stdin. It was refused with "TTS command failed (... EPIPE)", now and then for short texts on macOS and always for long ones.

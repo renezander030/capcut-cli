@@ -188,19 +188,28 @@ describe("write-time version guard", () => {
     );
   });
 
-  it("warns on a markerless canonical whose sibling mirror carries an app version", () => {
+  it("judges a mirror that carries an app version even when the canonical carries no marker", () => {
     // A CLI-created (markerless) draft later rewritten by an app build that
-    // touches only draft_info.json must not be overwritten in silence: the
-    // effective version comes from the sibling, and app_source stays unknown
-    // (no ceiling), so the guard warns rather than refuses.
-    const mirror = baseDraft({ platform: { app_source: "cc", app_version: "10.8.0", os: "mac" } });
+    // touches only draft_info.json must not be overwritten in silence, and not
+    // at all when that build is beyond the evidence.
+    const newer = baseDraft({ platform: { app_source: "cc", app_version: "10.8.0", os: "mac" } });
+    const guarded = project(baseDraft(), { "draft_info.json": JSON.stringify(newer, null, 2) });
+    after(guarded.cleanup);
+    const before = readFileSync(guarded.path, "utf-8");
+    const refused = spawnCli(["add-text", guarded.dir, "0", "2s", "x"]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /CapCut 10\.8\.0 is newer than/);
+    assert.equal(readFileSync(guarded.path, "utf-8"), before);
+    assert.equal(readFileSync(join(guarded.dir, "draft_info.json"), "utf-8"), JSON.stringify(newer, null, 2));
+
+    const mirror = baseDraft({ platform: { app_source: "cc", app_version: "9.8.0", os: "mac" } });
     const f = project(baseDraft(), { "draft_info.json": JSON.stringify(mirror, null, 2) });
     after(f.cleanup);
 
     const r = spawnCli(["add-text", f.dir, "0", "2s", "x"]);
     assert.equal(r.status, 0, `a markerless canonical must still write; stderr: ${r.stderr}`);
     assert.match(r.stderr, /WARNING/, "overwriting an app-versioned mirror must not be silent");
-    assert.match(r.stderr, /10\.8\.0/, "the WARNING must name the sibling's app version");
+    assert.match(r.stderr, /9\.8\.0/, "the WARNING must name the sibling's app version");
     assert.equal(JSON.parse(readFileSync(f.path, "utf-8")).tracks.length, 1);
   });
 
