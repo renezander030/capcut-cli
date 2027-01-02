@@ -12,7 +12,7 @@ const CONTENT = "draft_content.json";
 const TEMPLATE = "template-2.tmp";
 const NESTED = "Timelines/T1/draft_content.json";
 
-function draft(app_version, { source = "cc", saved = app_version, schema = 360000 } = {}) {
+function draft(app_version, { source, saved = app_version, schema = 360000 }) {
   const marker = (version) => ({ app_source: source, app_version: version, os: "windows" });
   return {
     id: "T1",
@@ -46,12 +46,12 @@ function restamp(t, copies, donor, ...flags) {
 }
 
 const TARGETS = {
-  "made in CapCut 10.2": [draft("10.2.0"), /CapCut 10\.2\.0 is newer than/],
-  "last saved by CapCut 10.2": [draft("9.9.0", { saved: "10.2.0" }), /CapCut 10\.2\.0 is newer than/],
-  "with a newer schema": [draft("9.5.0", { schema: 360001 }), /schema integer 360001/],
+  "made in CapCut 10.2": [draft("10.2.0", { source: "cc" }), /CapCut 10\.2\.0 is newer than/],
+  "last saved by CapCut 10.2": [draft("9.9.0", { source: "cc", saved: "10.2.0" }), /CapCut 10\.2\.0 is newer than/],
+  "with a newer schema": [draft("9.5.0", { source: "cc", schema: 360001 }), /schema integer 360001/],
   "made in JianYing 6.0": [draft("6.0.0", { source: "lv" }), /JianYing 6\.0\.0 is known-broken/],
 };
-const DONOR = draft("9.5.0");
+const DONOR = draft("9.5.0", { source: "cc" });
 
 describe("migrate --like is judged by the target's own markers", () => {
   for (const [what, [newer, reason]] of Object.entries(TARGETS)) {
@@ -63,7 +63,7 @@ describe("migrate --like is judged by the target's own markers", () => {
     };
     for (const [place, copies] of Object.entries(places)) {
       it(`refuses when ${place} is ${what}`, (t) => {
-        const { r, before, after } = restamp(t, copies, draft("9.7.0"));
+        const { r, before, after } = restamp(t, copies, draft("9.7.0", { source: "cc" }));
         assert.equal(r.status, 1, r.stderr);
         assert.match(r.stderr, reason);
         assert.deepEqual(after, before, "no copy may change");
@@ -97,7 +97,7 @@ describe("migrate --like is judged by the target's own markers", () => {
     const { dir, cleanup } = tmpDir();
     t.after(cleanup);
     for (const [name, value] of [
-      ["target", draft("10.2.0")],
+      ["target", draft("10.2.0", { source: "cc" })],
       ["donor", DONOR],
     ]) {
       mkdirSync(join(dir, name));
@@ -113,7 +113,7 @@ describe("migrate --like is judged by the target's own markers", () => {
   });
 
   it("--from-store is judged the same way", (t) => {
-    const { r, before, after } = restamp(t, { [CONTENT]: draft("10.2.0") }, DONOR, "--from-store");
+    const { r, before, after } = restamp(t, { [CONTENT]: draft("10.2.0", { source: "cc" }) }, DONOR, "--from-store");
     assert.equal(r.status, 1);
     assert.match(r.stderr, /CapCut 10\.2\.0 is newer than/);
     assert.deepEqual(after, before);
@@ -125,7 +125,7 @@ describe("migrate --like is judged by the target's own markers", () => {
     ["warns for a 10.1 target", "10.1.0", "9.5.0", true],
   ]) {
     it(what, (t) => {
-      const { r, after } = restamp(t, { [CONTENT]: draft(target) }, draft(donor));
+      const { r, after } = restamp(t, { [CONTENT]: draft(target, { source: "cc" }) }, draft(donor, { source: "cc" }));
       assert.equal(r.status, 0, r.stderr);
       assert.equal(/WARNING: CapCut 10\.1\.0/.test(r.stderr), warns, r.stderr);
       assert.equal(JSON.parse(after[0]).platform.app_version, donor);
@@ -133,7 +133,11 @@ describe("migrate --like is judged by the target's own markers", () => {
   }
 
   it("refuses a donor beyond the range", (t) => {
-    const { r, before, after } = restamp(t, { [CONTENT]: draft("9.5.0") }, draft("10.2.0"));
+    const { r, before, after } = restamp(
+      t,
+      { [CONTENT]: draft("9.5.0", { source: "cc" }) },
+      draft("10.2.0", { source: "cc" }),
+    );
     assert.equal(r.status, 1);
     assert.match(r.stderr, /CapCut 10\.2\.0 is newer than/);
     assert.deepEqual(after, before);

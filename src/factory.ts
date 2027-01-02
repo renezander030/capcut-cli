@@ -22,6 +22,7 @@ import { hexToRgb01, solidFill, TEXT_EFFECT_FLAGS, uuidHex } from "./decorators.
 import { detectEncryption } from "./decrypt.js";
 import type { Draft, MaterialText, Segment, Timerange, Track } from "./draft.js";
 import {
+  assertDonorVersionWriteable,
   findMaterial,
   findMaterialGlobal,
   findSegment,
@@ -166,7 +167,12 @@ export function planAssetCopy(srcPath: string, assetsDir: string, fallbackName: 
  *
  * Returns the destination path the draft should reference. Copies nothing under --dry-run.
  */
-export function copyAssetDeduped(srcPath: string, assetsDir: string, fallbackName: string): string {
+export function copyAssetDeduped(
+  srcPath: string,
+  assetsDir: string,
+  fallbackName: string,
+  onCopied?: (path: string) => void,
+): string {
   const plan = planAssetCopy(srcPath, assetsDir, fallbackName);
   if (!plan.copyNeeded) return plan.destination;
   const dryRun = isDryRun();
@@ -174,6 +180,7 @@ export function copyAssetDeduped(srcPath: string, assetsDir: string, fallbackNam
   if (!dryRun) {
     mkdirSync(assetsDir, { recursive: true });
     copyFileSync(srcPath, plan.destination, constants.COPYFILE_EXCL);
+    onCopied?.(plan.destination);
   }
   if (plan.collision) {
     console.warn(
@@ -645,6 +652,11 @@ export function initDraft(opts: InitOptions): {
   const scan = scanStore(opts.draftsDir);
   const seed = seedMode === "off" ? null : scan.seed;
   const useSeed = seed !== null && (seedMode === "always" || storeOutgrowsTemplate(templateVersion, seed.appVersion));
+
+  // Init writes the donor's markers too. Apply the same version boundary as
+  // later edits before creating a folder or registering a project in the store.
+  if (seed && useSeed) assertDonorVersionWriteable(seed.filePath, seed.draft);
+  else assertDonorVersionWriteable(resolve(opts.templateDir, templateDoc.file), templateDoc.draft);
 
   // Exclusive creation establishes ownership: a concurrent creator is never
   // mistaken for a directory this invocation may clean up.
@@ -2005,6 +2017,8 @@ export function addText(
 // --- Audio ---
 
 export interface AddAudioOptions {
+  /** Track only newly copied assets for the caller's failure cleanup. */
+  onAssetCopied?: (path: string) => void;
   path: string; // absolute path to audio file
   start: number; // microseconds
   duration: number; // microseconds (0 = use file duration)
@@ -2031,7 +2045,9 @@ export function addAudio(
   // reference their (possibly empty/broken) path verbatim — nothing to copy.
   const draftDir = loadedDraftProjectDir(filePath);
   const assetsDir = resolve(draftDir, "assets", "audio");
-  const destPath = opts.placeholder ? opts.placeholder.path : copyAssetDeduped(opts.path, assetsDir, "audio.mp3");
+  const destPath = opts.placeholder
+    ? opts.placeholder.path
+    : copyAssetDeduped(opts.path, assetsDir, "audio.mp3", opts.onAssetCopied);
   // Use the local assets path — CapCut rewrites to placeholder on open
   const localPath = destPath;
   const filename = opts.placeholder ? opts.placeholder.name : basename(localPath);
@@ -2108,6 +2124,8 @@ export function addAudio(
 // --- Video / Image ---
 
 export interface AddVideoOptions {
+  /** Track only newly copied assets for the caller's failure cleanup. */
+  onAssetCopied?: (path: string) => void;
   path: string; // absolute path to video/image file
   start: number; // microseconds
   duration: number; // microseconds
@@ -2141,7 +2159,9 @@ export function addVideo(
   // reference their (possibly empty/broken) path verbatim — nothing to copy.
   const draftDir = loadedDraftProjectDir(filePath);
   const assetsDir = resolve(draftDir, "assets", "video");
-  const destPath = opts.placeholder ? opts.placeholder.path : copyAssetDeduped(opts.path, assetsDir, "media");
+  const destPath = opts.placeholder
+    ? opts.placeholder.path
+    : copyAssetDeduped(opts.path, assetsDir, "media", opts.onAssetCopied);
   // Use the local assets path — CapCut rewrites to placeholder on open
   const localPath = destPath;
   const filename = opts.placeholder ? opts.placeholder.name : basename(localPath);
